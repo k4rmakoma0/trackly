@@ -56,15 +56,15 @@
       <span class="pill pill-primary" id="dl-badge">Trackly v1.1.0 • Android</span>
       <h1>Iniciando descarga…</h1>
       <p id="dl-status">
-        Tu descarga de <code>app-release.apk</code> comenzará automáticamente en un instante.
+        Tu descarga de <code id="dl-filename">trackly_v1.1.0.apk</code> comenzará automáticamente en un instante.
       </p>
       <div class="dl-actions">
         <a
           id="dl-btn"
           class="btn btn-primary btn-lg"
-          href="https://github.com/k4rmakoma0/trackly/releases/latest/download/app-release.apk"
+          href="https://github.com/k4rmakoma0/trackly/releases/download/v1.1.0/trackly_v1.1.0.apk"
         >
-          Descargar app-release.apk ahora
+          Descargar trackly_v1.1.0.apk ahora
         </a>
         <a class="btn btn-tonal btn-sm" href="../">Volver a trackly.alanxlabs.xyz</a>
       </div>
@@ -74,15 +74,16 @@
   <script>
     (async function () {
       const fallbackUrl =
-        "https://github.com/k4rmakoma0/trackly/releases/latest/download/app-release.apk";
+        "https://github.com/k4rmakoma0/trackly/releases/download/v1.1.0/trackly_v1.1.0.apk";
       const btn = document.getElementById("dl-btn");
       const badge = document.getElementById("dl-badge");
       const status = document.getElementById("dl-status");
+      const filenameEl = document.getElementById("dl-filename");
       let targetUrl = fallbackUrl;
 
       try {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 1600);
+        const timer = setTimeout(() => controller.abort(), 1800);
         const res = await fetch(
           "https://api.github.com/repos/k4rmakoma0/trackly/releases/latest",
           { headers: { Accept: "application/vnd.github+json" }, signal: controller.signal }
@@ -90,10 +91,16 @@
         clearTimeout(timer);
         if (res.ok) {
           const data = await res.json();
-          const apk = (data.assets || []).find((a) => a.name.endsWith(".apk"));
+          const apk =
+            (data.assets || []).find((a) => /^trackly_v.+\.apk$/i.test(a.name)) ||
+            (data.assets || []).find((a) => a.name.endsWith(".apk"));
           if (apk && apk.browser_download_url) {
             targetUrl = apk.browser_download_url;
             btn.href = targetUrl;
+          }
+          if (apk && apk.name) {
+            if (filenameEl) filenameEl.textContent = apk.name;
+            btn.textContent = `Descargar ${apk.name} ahora`;
           }
           if (data.tag_name) {
             const sizeMb = apk && apk.size ? ` • ${(apk.size / 1048576).toFixed(0)} MB` : "";

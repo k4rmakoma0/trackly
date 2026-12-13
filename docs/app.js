@@ -153,13 +153,20 @@ async function syncLatestRelease() {
     if (!res.ok) return;
     const data = await res.json();
     const tag = data.tag_name;
-    const apk = (data.assets || []).find((a) => a.name.endsWith(".apk"));
+    const apk =
+      (data.assets || []).find((a) => /^trackly_v.+\.apk$/i.test(a.name)) ||
+      (data.assets || []).find((a) => a.name.endsWith(".apk"));
     if (tag) {
       document.querySelectorAll("[data-release-tag]").forEach((el) => {
         el.textContent = tag;
       });
     }
     if (apk) {
+      if (apk.name) {
+        document.querySelectorAll("[data-apk-name]").forEach((el) => {
+          el.textContent = apk.name;
+        });
+      }
       if (apk.browser_download_url) {
         document.querySelectorAll("[data-apk-link]").forEach((el) => {
           el.setAttribute("href", apk.browser_download_url);

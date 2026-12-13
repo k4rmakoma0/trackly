@@ -140,6 +140,18 @@ kotlin {
   jvmToolchain(17)
 }
 
+val releaseVersionName = android.defaultConfig.versionName ?: "1.0.0"
+
+val exportNamedReleaseApk by tasks.registering(Copy::class) {
+  from(layout.buildDirectory.file("outputs/apk/release/app-release.apk"))
+  into(layout.buildDirectory.dir("outputs/release"))
+  rename("app-release\\.apk", "trackly_v$releaseVersionName.apk")
+}
+
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+  finalizedBy(exportNamedReleaseApk)
+}
+
 dependencies {
   val composeBom = platform(libs.androidx.compose.bom)
   implementation(composeBom)
