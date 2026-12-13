@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Expressive scalloped badge -->
+    <path
+        android:fillColor="#5BF5A9"
+        android:pathData="M54,22 C61,22 65,26 70,28 C75,30 81,31 83,37 C85,43 82,48 82,54 C82,60 85,65 83,71 C81,77 75,78 70,80 C65,82 61,86 54,86 C47,86 43,82 38,80 C33,78 27,77 25,71 C23,65 26,60 26,54 C26,48 23,43 25,37 C27,31 33,30 38,28 C43,26 47,22 54,22 Z" />
+    <!-- Music note + download wave glyph -->
+    <path
+        android:fillColor="#003823"
+        android:pathData="M48,38 L66,34 C67.6,33.6 69,34.8 69,36.4 L69,60 C69,64.4 65.4,68 61,68 C56.6,68 53,64.4 53,60 C53,55.6 56.6,52 61,52 C62.1,52 63.1,52.2 64,52.7 L64,41.2 L51,44.1 L51,63 C51,67.4 47.4,71 43,71 C38.6,71 35,67.4 35,63 C35,58.6 38.6,55 43,55 C44.1,55 45.1,55.2 46,55.7 L46,40.4 C46,39.2 46.8,38.2 48,38 Z" />
+</vector>

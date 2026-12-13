@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Trackly</string>
+    <string name="share_action_label">Descargar con Trackly</string>
+    <string name="notif_channel_downloads_name">Descargas de música</string>
+    <string name="notif_channel_downloads_desc">Progreso y estado de descargas de spotDL en segundo plano</string>
+</resources>

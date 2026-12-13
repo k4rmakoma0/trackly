@@ -1,0 +1,1034 @@
+package com.trackly.app.ui.discover
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.toShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.trackly.app.model.AudioFormat
+import com.trackly.app.model.CollectionInfo
+import com.trackly.app.model.DownloadStatus
+import com.trackly.app.model.DownloadTask
+import com.trackly.app.model.EngineState
+import com.trackly.app.model.SpotDlSettings
+import com.trackly.app.model.TrackItem
+import com.trackly.app.ui.DiscoverUiState
+import com.trackly.app.ui.components.ExpressiveEmptyHero
+import com.trackly.app.ui.components.ExpressiveFormatSplitButton
+import com.trackly.app.ui.components.ExpressiveLoadingCard
+import com.trackly.app.ui.components.ExpressivePillBadge
+import com.trackly.app.ui.components.ExpressivePolygonBadge
+import com.trackly.app.ui.components.TrackArtwork
+import com.trackly.app.util.SpotifyLinkParser
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+@Composable
+fun DiscoverScreen(
+  state: DiscoverUiState,
+  engineState: EngineState,
+  settings: SpotDlSettings,
+  recentQueries: List<String>,
+  tasks: List<DownloadTask>,
+  onQueryChange: (String) -> Unit,
+  onSubmitSearch: (String?) -> Unit,
+  onClearSearch: () -> Unit,
+  onToggleTrackSelection: (TrackItem) -> Unit,
+  onSelectAllTracks: () -> Unit,
+  onClearSelection: () -> Unit,
+  onDownloadTrack: (TrackItem, AudioFormat?) -> Unit,
+  onDownloadAll: (AudioFormat?) -> Unit,
+  onDownloadSelected: (AudioFormat?) -> Unit,
+  onClearRecent: () -> Unit,
+  onRetryEngine: () -> Unit,
+  onOpenSettings: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  @Suppress("DEPRECATION")
+  val clipboardManager = LocalClipboardManager.current
+  val keyboardController = LocalSoftwareKeyboardController.current
+  val taskByKey = tasks.associateBy { it.track.stableKey }
+
+  Box(modifier = modifier.fillMaxSize()) {
+    LazyColumn(
+      modifier = Modifier.fillMaxSize(),
+      contentPadding = PaddingValues(
+        start = 16.dp,
+        end = 16.dp,
+        top = 12.dp,
+        bottom = if (state.selectedTrackKeys.isNotEmpty()) 112.dp else 28.dp,
+      ),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+      // Expressive editorial top header
+      item(key = "header") {
+        DiscoverHeader(
+          engineState = engineState,
+          settings = settings,
+          onRetryEngine = onRetryEngine,
+          onOpenSettings = onOpenSettings,
+        )
+      }
+
+      // Expressive Search / Spotify URL input box
+      item(key = "search_bar") {
+        SearchInputCard(
+          query = state.query,
+          isLoading = state.isLoading,
+          sharedBanner = state.lastSharedBanner,
+          onQueryChange = onQueryChange,
+          onSearch = {
+            keyboardController?.hide()
+            onSubmitSearch(null)
+          },
+          onClear = onClearSearch,
+          onPaste = {
+            val clip = clipboardManager.getText()?.text?.trim().orEmpty()
+            if (clip.isNotEmpty()) {
+              keyboardController?.hide()
+              onQueryChange(clip)
+              onSubmitSearch(clip)
+            }
+          },
+        )
+      }
+
+      // Engine initializing indicator (non-blocking)
+      if (engineState is EngineState.Initializing) {
+        item(key = "engine_warming") {
+          ExpressiveLoadingCard(
+            title = "Preparando motor spotDL…",
+            subtitle = "Cargando Python embebido, spotDL y FFmpeg nativo en tu dispositivo",
+          )
+        }
+      }
+
+      // Query resolution loading
+      if (state.isLoading) {
+        item(key = "resolving") {
+          ExpressiveLoadingCard(
+            title = if (SpotifyLinkParser.isDirectUrl(state.query)) {
+              "Analizando enlace de Spotify…"
+            } else {
+              "Buscando canciones…"
+            },
+            subtitle = "Obteniendo carátulas, artistas y metadatos",
+          )
+        }
+      }
+
+      // Error surface
+      if (!state.errorMessage.isNullOrBlank() && !state.isLoading) {
+        item(key = "error") {
+          Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+          ) {
+            Row(
+              modifier = Modifier.padding(16.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.ErrorOutline,
+                contentDescription = null,
+                modifier = Modifier.size(28.dp),
+              )
+              Spacer(Modifier.width(12.dp))
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = "No se pudo completar la búsqueda",
+                  style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                  text = state.errorMessage,
+                  style = MaterialTheme.typography.bodySmall,
+                )
+              }
+              TextButton(onClick = { onSubmitSearch(null) }) {
+                Text("Reintentar")
+              }
+            }
+          }
+        }
+      }
+
+      val resolved = state.resolved
+      if (resolved != null && resolved.tracks.isNotEmpty() && !state.isLoading) {
+        // Collection hero card for playlists, albums, artists
+        val collection = resolved.collection
+        if (collection != null) {
+          item(key = "collection_hero") {
+            CollectionHeroCard(
+              collection = collection,
+              selectedFormat = settings.format,
+              selectedCount = state.selectedTrackKeys.size,
+              totalCount = resolved.tracks.size,
+              onDownloadAll = { onDownloadAll(null) },
+              onDownloadAllWithFormat = { fmt -> onDownloadAll(fmt) },
+              onToggleSelectAll = onSelectAllTracks,
+            )
+          }
+        } else if (resolved.tracks.size == 1) {
+          // Single Spotify track spotlight card!
+          item(key = "single_spotlight") {
+            SingleTrackSpotlightCard(
+              track = resolved.tracks.first(),
+              task = taskByKey[resolved.tracks.first().stableKey],
+              selectedFormat = settings.format,
+              onDownload = { fmt -> onDownloadTrack(resolved.tracks.first(), fmt) },
+            )
+          }
+        } else {
+          // Search results section header
+          item(key = "results_header") {
+            Row(
+              modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Column {
+                Text(
+                  text = "${resolved.tracks.size} resultados",
+                  style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                  text = when {
+                    resolved.source.startsWith("spotdl") -> "Metadatos vía spotDL"
+                    resolved.source == "spotify_embed" -> "Metadatos vía Spotify"
+                    else -> "Resultados vía YouTube Music • descarga con spotDL"
+                  },
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              TextButton(onClick = onSelectAllTracks) {
+                Icon(
+                  imageVector = Icons.Rounded.SelectAll,
+                  contentDescription = null,
+                  modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                  if (state.selectedTrackKeys.size == resolved.tracks.size) "Ninguna" else "Seleccionar",
+                )
+              }
+            }
+          }
+        }
+
+        val showTrackList = resolved.collection != null || resolved.tracks.size > 1
+        if (showTrackList) {
+          items(
+            items = resolved.tracks,
+            key = { "${it.stableKey}_${it.trackNumber}" },
+          ) { track ->
+            val isSelected = track.stableKey in state.selectedTrackKeys
+            val selectionMode = state.selectedTrackKeys.isNotEmpty()
+            TrackResultCard(
+              track = track,
+              task = taskByKey[track.stableKey],
+              isSelected = isSelected,
+              selectionMode = selectionMode,
+              onToggleSelect = { onToggleTrackSelection(track) },
+              onDownload = { onDownloadTrack(track, null) },
+            )
+          }
+        }
+      } else if (!state.isLoading && state.errorMessage.isNullOrBlank()) {
+        // Recent queries chips
+        if (recentQueries.isNotEmpty()) {
+          item(key = "recent_queries") {
+            Surface(
+              modifier = Modifier.fillMaxWidth(),
+              shape = MaterialTheme.shapes.large,
+              color = MaterialTheme.colorScheme.surfaceContainerLow,
+            ) {
+              Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  ) {
+                    Icon(
+                      imageVector = Icons.Rounded.History,
+                      contentDescription = null,
+                      tint = MaterialTheme.colorScheme.primary,
+                      modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                      text = "Búsquedas recientes",
+                      style = MaterialTheme.typography.titleSmall,
+                    )
+                  }
+                  IconButton(
+                    onClick = onClearRecent,
+                    modifier = Modifier.size(32.dp),
+                  ) {
+                    Icon(
+                      imageVector = Icons.Rounded.DeleteOutline,
+                      contentDescription = "Borrar historial",
+                      modifier = Modifier.size(18.dp),
+                    )
+                  }
+                }
+                FlowRow(
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  recentQueries.forEach { recent ->
+                    AssistChip(
+                      onClick = { onSubmitSearch(recent) },
+                      label = {
+                        Text(
+                          text = recent.removePrefix("https://open.spotify.com/"),
+                          maxLines = 1,
+                          overflow = TextOverflow.Ellipsis,
+                        )
+                      },
+                      leadingIcon = {
+                        Icon(
+                          imageVector = if (SpotifyLinkParser.isDirectUrl(recent)) {
+                            Icons.Rounded.Link
+                          } else {
+                            Icons.Rounded.Search
+                          },
+                          contentDescription = null,
+                          modifier = Modifier.size(16.dp),
+                        )
+                      },
+                    )
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        // Expressive empty-state onboarding hero
+        item(key = "welcome_hero") {
+          ExpressiveEmptyHero(
+            icon = Icons.Rounded.GraphicEq,
+            shape = MaterialShapes.Sunny.toShape(),
+            title = "Tu música de Spotify, directo en tu teléfono",
+            subtitle = "Pega cualquier enlace de canción, álbum o playlist, busca por nombre o comparte directamente desde Spotify hacia Trackly.",
+          )
+        }
+
+        // Quick-tips feature cards
+        item(key = "quick_tips") {
+          Row(
+            modifier = Modifier
+              .fillMaxWidth()
+              .height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            QuickFeatureTile(
+              icon = Icons.Rounded.Share,
+              title = "Desde Spotify",
+              description = "Usa Compartir → Trackly",
+              containerColor = MaterialTheme.colorScheme.secondaryContainer,
+              contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+              modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+            )
+            QuickFeatureTile(
+              icon = Icons.Rounded.AutoAwesome,
+              title = "${settings.format.label} + .lrc",
+              description = "Carátula, tags y letras",
+              containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+              contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+              modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+            )
+          }
+        }
+      }
+    }
+
+    // Material 3 Expressive HorizontalFloatingToolbar when tracks are selected!
+    AnimatedVisibility(
+      visible = state.selectedTrackKeys.isNotEmpty(),
+      enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
+        scaleIn(MaterialTheme.motionScheme.defaultSpatialSpec(), initialScale = 0.85f),
+      exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
+        scaleOut(MaterialTheme.motionScheme.fastSpatialSpec(), targetScale = 0.85f),
+      modifier = Modifier
+        .align(Alignment.BottomCenter)
+        .padding(bottom = 16.dp),
+    ) {
+      HorizontalFloatingToolbar(
+        expanded = true,
+        colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+        floatingActionButton = {
+          FloatingToolbarDefaults.VibrantFloatingActionButton(
+            onClick = { onDownloadSelected(null) },
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Download,
+              contentDescription = "Descargar selección",
+            )
+          }
+        },
+      ) {
+        IconButton(onClick = onClearSelection) {
+          Icon(Icons.Rounded.Close, contentDescription = "Cancelar selección")
+        }
+        Text(
+          text = "${state.selectedTrackKeys.size} selec.",
+          style = MaterialTheme.typography.labelLarge,
+          modifier = Modifier.padding(horizontal = 8.dp),
+        )
+        IconButton(onClick = onSelectAllTracks) {
+          Icon(Icons.Rounded.SelectAll, contentDescription = "Seleccionar todo")
+        }
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun DiscoverHeader(
+  engineState: EngineState,
+  settings: SpotDlSettings,
+  onRetryEngine: () -> Unit,
+  onOpenSettings: () -> Unit,
+) {
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .padding(top = 6.dp, bottom = 2.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    Row(
+      modifier = Modifier.weight(1f),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      ExpressivePolygonBadge(
+        icon = Icons.Rounded.GraphicEq,
+        size = 48.dp,
+        iconSize = 24.dp,
+        shape = MaterialShapes.Cookie9Sided.toShape(),
+      )
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = "Trackly",
+          style = MaterialTheme.typography.headlineMedium,
+          color = MaterialTheme.colorScheme.onSurface,
+          maxLines = 1,
+        )
+        when (engineState) {
+          is EngineState.Ready -> {
+            Text(
+              text = "spotDL ${engineState.info.spotdlVersion}",
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.primary,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+          is EngineState.Initializing -> {
+            Text(
+              text = "Iniciando motor…",
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 1,
+            )
+          }
+          is EngineState.Error -> {
+            Text(
+              text = "Reintentar motor",
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.error,
+              maxLines = 1,
+              modifier = Modifier.clickable { onRetryEngine() },
+            )
+          }
+        }
+      }
+    }
+
+    // Quick glance format pill -> jumps to Settings
+    Surface(
+      onClick = onOpenSettings,
+      shape = RoundedCornerShape(999.dp),
+      color = MaterialTheme.colorScheme.secondaryContainer,
+      contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
+      val badgeText = buildString {
+        append(settings.format.label)
+        append(" • ")
+        append(settings.bitrate.label)
+        if (settings.generateLrc) append(" • LRC")
+      }
+      Text(
+        text = badgeText,
+        style = MaterialTheme.typography.labelMedium,
+        maxLines = 1,
+        softWrap = false,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+      )
+    }
+  }
+}
+
+@Composable
+private fun SearchInputCard(
+  query: String,
+  isLoading: Boolean,
+  sharedBanner: String?,
+  onQueryChange: (String) -> Unit,
+  onSearch: () -> Unit,
+  onClear: () -> Unit,
+  onPaste: () -> Unit,
+) {
+  val detectedBadge = SpotifyLinkParser.detectLinkBadge(query)
+
+  Surface(
+    modifier = Modifier.fillMaxWidth(),
+    shape = MaterialTheme.shapes.extraLarge,
+    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(14.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      if (!sharedBanner.isNullOrBlank()) {
+        ExpressivePillBadge(
+          text = sharedBanner,
+          containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+          contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        )
+      }
+
+      OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = Modifier.fillMaxWidth(),
+        placeholder = {
+          Text(
+            text = "Canción o enlace Spotify",
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        },
+        leadingIcon = {
+          Icon(
+            imageVector = if (detectedBadge != null) Icons.Rounded.Link else Icons.Rounded.Search,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+          )
+        },
+        trailingIcon = {
+          if (query.isNotEmpty()) {
+            IconButton(onClick = onClear) {
+              Icon(Icons.Rounded.Close, contentDescription = "Limpiar")
+            }
+          }
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(24.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+          focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+          unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+          focusedBorderColor = MaterialTheme.colorScheme.primary,
+          unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+        ),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+      )
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        if (detectedBadge != null) {
+          ExpressivePillBadge(
+            text = detectedBadge,
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+          )
+        } else {
+          FilledTonalButton(
+            onClick = onPaste,
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.ContentPaste,
+              contentDescription = null,
+              modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text("Pegar enlace")
+          }
+        }
+
+        Button(
+          onClick = onSearch,
+          enabled = query.isNotBlank() && !isLoading,
+          contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+        ) {
+          Icon(
+            imageVector = if (detectedBadge != null) Icons.Rounded.AutoAwesome else Icons.Rounded.Search,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+          )
+          Spacer(Modifier.width(6.dp))
+          Text(if (detectedBadge != null) "Analizar" else "Buscar")
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun CollectionHeroCard(
+  collection: CollectionInfo,
+  selectedFormat: AudioFormat,
+  selectedCount: Int,
+  totalCount: Int,
+  onDownloadAll: () -> Unit,
+  onDownloadAllWithFormat: (AudioFormat) -> Unit,
+  onToggleSelectAll: () -> Unit,
+) {
+  Surface(
+    modifier = Modifier.fillMaxWidth(),
+    shape = MaterialTheme.shapes.extraLarge,
+    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(18.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+      ) {
+        TrackArtwork(
+          coverUrl = collection.coverUrl,
+          contentDescription = collection.title,
+          size = 86.dp,
+          shape = RoundedCornerShape(22.dp),
+          placeholderIcon = if (collection.type == "album") Icons.Rounded.Album else Icons.AutoMirrored.Rounded.QueueMusic,
+        )
+        Column(
+          modifier = Modifier.weight(1f),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          ExpressivePillBadge(
+            text = when (collection.type) {
+              "album" -> "ÁLBUM"
+              "artist" -> "ARTISTA"
+              else -> "PLAYLIST"
+            },
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+          )
+          Text(
+            text = collection.title,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Text(
+            text = collection.subtitle.ifBlank { "$totalCount canciones" },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      }
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        ExpressiveFormatSplitButton(
+          primaryLabel = "Descargar todo ($totalCount)",
+          selectedFormat = selectedFormat,
+          onPrimaryDownload = onDownloadAll,
+          onFormatDownload = onDownloadAllWithFormat,
+        )
+
+        FilledTonalIconButton(onClick = onToggleSelectAll) {
+          Icon(
+            imageVector = Icons.Rounded.SelectAll,
+            contentDescription = if (selectedCount == totalCount) "Deseleccionar" else "Seleccionar todas",
+          )
+        }
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SingleTrackSpotlightCard(
+  track: TrackItem,
+  task: DownloadTask?,
+  selectedFormat: AudioFormat,
+  onDownload: (AudioFormat?) -> Unit,
+) {
+  Surface(
+    modifier = Modifier.fillMaxWidth(),
+    shape = MaterialTheme.shapes.extraLarge,
+    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(20.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+      TrackArtwork(
+        coverUrl = track.coverUrl,
+        contentDescription = track.name,
+        size = 172.dp,
+        shape = RoundedCornerShape(30.dp),
+      )
+
+      Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        Text(
+          text = track.name,
+          style = MaterialTheme.typography.headlineSmall,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+          text = track.artistsDisplay,
+          style = MaterialTheme.typography.titleMedium,
+          color = MaterialTheme.colorScheme.primary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        val meta = buildList {
+          if (track.albumName.isNotBlank() && track.albumName != track.name) add(track.albumName)
+          if (track.year > 0) add(track.year.toString())
+          if (track.duration > 0) add(SpotifyLinkParser.formatDuration(track.duration))
+        }.joinToString(" • ")
+        if (meta.isNotBlank()) {
+          Text(
+            text = meta,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+
+      if (task?.status?.isActive == true) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          CircularWavyProgressIndicator(
+            progress = { (task.progress / 100f).coerceIn(0.05f, 1f) },
+            modifier = Modifier.size(28.dp),
+          )
+          Text(
+            text = "${task.stageMessage} (${task.progress}%)",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+          )
+        }
+      } else {
+        ExpressiveFormatSplitButton(
+          primaryLabel = if (task?.status == DownloadStatus.COMPLETED) {
+            "Descargar otra vez (${selectedFormat.label})"
+          } else {
+            "Descargar en ${selectedFormat.label}"
+          },
+          selectedFormat = selectedFormat,
+          onPrimaryDownload = { onDownload(null) },
+          onFormatDownload = { fmt -> onDownload(fmt) },
+        )
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun TrackResultCard(
+  track: TrackItem,
+  task: DownloadTask?,
+  isSelected: Boolean,
+  selectionMode: Boolean,
+  onToggleSelect: () -> Unit,
+  onDownload: () -> Unit,
+) {
+  val containerColor by animateColorAsState(
+    targetValue = if (isSelected) {
+      MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+    } else {
+      MaterialTheme.colorScheme.surfaceContainerLow
+    },
+    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+    label = "track_card_bg",
+  )
+
+  Surface(
+    modifier = Modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(22.dp),
+    color = containerColor,
+    border = if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+    onClick = onToggleSelect,
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 12.dp, vertical = 10.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      if (selectionMode) {
+        Checkbox(
+          checked = isSelected,
+          onCheckedChange = { onToggleSelect() },
+        )
+        Spacer(Modifier.width(4.dp))
+      }
+
+      TrackArtwork(
+        coverUrl = track.coverUrl,
+        contentDescription = track.name,
+        size = 54.dp,
+        shape = RoundedCornerShape(14.dp),
+      )
+
+      Spacer(Modifier.width(12.dp))
+
+      Column(
+        modifier = Modifier.weight(1f),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Text(
+            text = track.name,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+          )
+          if (track.explicit) {
+            Surface(
+              shape = RoundedCornerShape(4.dp),
+              color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            ) {
+              Text(
+                text = "E",
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+              )
+            }
+          }
+        }
+        Text(
+          text = track.artistsDisplay,
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        val detail = buildList {
+          if (track.albumName.isNotBlank() && track.albumName != track.name) add(track.albumName)
+          if (track.duration > 0) add(SpotifyLinkParser.formatDuration(track.duration))
+        }.joinToString(" • ")
+        if (detail.isNotBlank()) {
+          Text(
+            text = detail,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      }
+
+      Spacer(Modifier.width(8.dp))
+
+      when {
+        task?.status?.isActive == true -> {
+          Box(
+            modifier = Modifier.size(42.dp),
+            contentAlignment = Alignment.Center,
+          ) {
+            CircularWavyProgressIndicator(
+              progress = { (task.progress / 100f).coerceIn(0.08f, 1f) },
+              modifier = Modifier.size(34.dp),
+            )
+            Text(
+              text = "${task.progress}",
+              style = MaterialTheme.typography.labelSmall,
+            )
+          }
+        }
+        task?.status == DownloadStatus.COMPLETED -> {
+          FilledTonalIconButton(
+            onClick = onDownload,
+            shape = CircleShape,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+              containerColor = MaterialTheme.colorScheme.primaryContainer,
+              contentColor = MaterialTheme.colorScheme.primary,
+            ),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.CheckCircle,
+              contentDescription = "Descargada (toca para descargar otra vez)",
+            )
+          }
+        }
+        else -> {
+          FilledIconButton(
+            onClick = onDownload,
+            shape = CircleShape,
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Download,
+              contentDescription = "Descargar ${track.name}",
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun QuickFeatureTile(
+  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  title: String,
+  description: String,
+  containerColor: androidx.compose.ui.graphics.Color,
+  contentColor: androidx.compose.ui.graphics.Color,
+  modifier: Modifier = Modifier,
+) {
+  Surface(
+    modifier = modifier,
+    shape = MaterialTheme.shapes.large,
+    color = containerColor,
+    contentColor = contentColor,
+  ) {
+    Column(
+      modifier = Modifier.padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Icon(
+        imageVector = icon,
+        contentDescription = null,
+        modifier = Modifier.size(24.dp),
+      )
+      Text(
+        text = title,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Bold,
+      )
+      Text(
+        text = description,
+        style = MaterialTheme.typography.bodySmall,
+        color = contentColor.copy(alpha = 0.85f),
+      )
+    }
+  }
+}

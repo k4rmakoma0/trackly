@@ -1,0 +1,384 @@
+package com.trackly.app.service
+
+import android.content.Context
+import android.content.Intent
+import android.util.Log
+import androidx.core.content.ContextCompat
+import com.trackly.app.data.DownloadHistoryRepository
+import com.trackly.app.data.MediaExportManager
+import com.trackly.app.data.SettingsRepository
+import com.trackly.app.engine.SpotDlEngine
+import com.trackly.app.model.AudioBitrate
+import com.trackly.app.model.AudioFormat
+import com.trackly.app.model.DownloadStatus
+import com.trackly.app.model.DownloadTask
+import com.trackly.app.model.TrackItem
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+
+class DownloadQueueManager(
+  private val context: Context,
+  private val engine: SpotDlEngine,
+  private val settingsRepository: SettingsRepository,
+  private val historyRepository: DownloadHistoryRepository,
+  private val mediaExportManager: MediaExportManager,
+) {
+  companion object {
+    private const val TAG = "DownloadQueueManager"
+  }
+
+  private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+  private val _tasks = MutableStateFlow<List<DownloadTask>>(emptyList())
+  val tasks: StateFlow<List<DownloadTask>> = _tasks.asStateFlow()
+
+  private val runningJobs = ConcurrentHashMap<String, Job>()
+  private val cancelFlags = ConcurrentHashMap<String, AtomicBoolean>()
+  private val schedulingLock = Any()
+
+  init {
+    scope.launch {
+      val saved = historyRepository.loadTasks()
+      if (saved.isNotEmpty()) {
+        _tasks.value = saved
+      }
+    }
+  }
+
+  fun enqueue(
+    tracks: List<TrackItem>,
+    formatOverride: AudioFormat? = null,
+    bitrateOverride: AudioBitrate? = null,
+  ) {
+    if (tracks.isEmpty()) return
+    scope.launch {
+      val settings = settingsRepository.getCurrentSettings()
+      val fmt = formatOverride ?: settings.format
+      val br = bitrateOverride ?: settings.bitrate
+
+      val existingActiveKeys = _tasks.value
+        .filter { it.status.isActive }
+        .map { it.track.stableKey }
+        .toSet()
+
+      val newTasks = tracks
+        .filter { it.stableKey !in existingActiveKeys }
+        .map { track ->
+          DownloadTask(
+            id = UUID.randomUUID().toString(),
+            track = track,
+            format = fmt,
+            bitrate = br,
+            generateLrc = settings.generateLrc,
+            status = DownloadStatus.QUEUED,
+            progress = 0,
+            stageMessage = "En cola…",
+          )
+        }
+
+      if (newTasks.isEmpty()) return@launch
+
+      _tasks.update { current -> newTasks + current }
+      persistSnapshot()
+      startServiceAndSchedule()
+    }
+  }
+
+  fun retryTask(taskId: String) {
+    scope.launch {
+      cancelFlags.remove(taskId)
+      updateTask(taskId) { task ->
+        task.copy(
+          status = DownloadStatus.QUEUED,
+          progress = 0,
+          stageMessage = "En cola para reintentar…",
+          errorMessage = null,
+          updatedAtMillis = System.currentTimeMillis(),
+        )
+      }
+      persistSnapshot()
+      startServiceAndSchedule()
+    }
+  }
+
+  fun retryAllFailed() {
+    scope.launch {
+      var changed = false
+      _tasks.update { list ->
+        list.map { task ->
+          if (task.status == DownloadStatus.FAILED || task.status == DownloadStatus.CANCELLED) {
+            changed = true
+            cancelFlags.remove(task.id)
+            task.copy(
+              status = DownloadStatus.QUEUED,
+              progress = 0,
+              stageMessage = "En cola para reintentar…",
+              errorMessage = null,
+              updatedAtMillis = System.currentTimeMillis(),
+            )
+          } else {
+            task
+          }
+        }
+      }
+      if (changed) {
+        persistSnapshot()
+        startServiceAndSchedule()
+      }
+    }
+  }
+
+  fun cancelTask(taskId: String) {
+    cancelFlags.computeIfAbsent(taskId) { AtomicBoolean(false) }.set(true)
+    runningJobs.remove(taskId)?.cancel()
+    updateTask(taskId) { task ->
+      if (task.status.isActive) {
+        task.copy(
+          status = DownloadStatus.CANCELLED,
+          stageMessage = "Cancelada",
+          updatedAtMillis = System.currentTimeMillis(),
+        )
+      } else {
+        task
+      }
+    }
+    scope.launch {
+      persistSnapshot()
+      scheduleNextIfNeeded()
+    }
+  }
+
+  fun cancelAllActive() {
+    val activeIds = _tasks.value.filter { it.status.isActive }.map { it.id }
+    activeIds.forEach { id ->
+      cancelFlags.computeIfAbsent(id) { AtomicBoolean(false) }.set(true)
+      runningJobs.remove(id)?.cancel()
+    }
+    _tasks.update { list ->
+      list.map { task ->
+        if (task.status.isActive) {
+          task.copy(
+            status = DownloadStatus.CANCELLED,
+            stageMessage = "Cancelada",
+            updatedAtMillis = System.currentTimeMillis(),
+          )
+        } else {
+          task
+        }
+      }
+    }
+    scope.launch { persistSnapshot() }
+  }
+
+  fun removeTask(taskId: String) {
+    cancelTask(taskId)
+    _tasks.update { list -> list.filterNot { it.id == taskId } }
+    scope.launch { persistSnapshot() }
+  }
+
+  fun clearCompleted() {
+    _tasks.update { list -> list.filterNot { it.status == DownloadStatus.COMPLETED } }
+    scope.launch { persistSnapshot() }
+  }
+
+  fun hasActiveWork(): Boolean = _tasks.value.any { it.status.isActive }
+
+  internal fun scheduleNextIfNeeded() {
+    scope.launch {
+      val maxConcurrent = settingsRepository.getCurrentSettings().concurrentDownloads.coerceIn(1, 3)
+      synchronized(schedulingLock) {
+        val currentlyRunning = runningJobs.size
+        val availableSlots = (maxConcurrent - currentlyRunning).coerceAtLeast(0)
+        if (availableSlots == 0) return@synchronized
+
+        val nextQueued = _tasks.value
+          .asReversed() // FIFO order for queued items
+          .filter { it.status == DownloadStatus.QUEUED && !runningJobs.containsKey(it.id) }
+          .take(availableSlots)
+
+        nextQueued.forEach { task ->
+          val flag = AtomicBoolean(false)
+          cancelFlags[task.id] = flag
+          val job = scope.launch {
+            runDownloadTask(task.id, flag)
+          }
+          runningJobs[task.id] = job
+        }
+      }
+    }
+  }
+
+  private fun startServiceAndSchedule() {
+    val intent = Intent(context, DownloadForegroundService::class.java).apply {
+      action = DownloadForegroundService.ACTION_START_OR_SYNC
+    }
+    runCatching {
+      ContextCompat.startForegroundService(context, intent)
+    }.onFailure { err ->
+      // Fallback: still process queue even if background start restriction applies
+      Log.w(TAG, "startForegroundService fallback: ${err.message}")
+    }
+    scheduleNextIfNeeded()
+  }
+
+  private suspend fun runDownloadTask(taskId: String, cancelled: AtomicBoolean) {
+    val stagingDir = File(context.cacheDir, "staging/$taskId").apply {
+      deleteRecursively()
+      mkdirs()
+    }
+    try {
+      val task = _tasks.value.firstOrNull { it.id == taskId } ?: return
+      val settings = settingsRepository.getCurrentSettings()
+
+      updateTask(taskId) {
+        it.copy(
+          status = DownloadStatus.SEARCHING,
+          progress = 2,
+          stageMessage = "Iniciando motor spotDL…",
+          errorMessage = null,
+          updatedAtMillis = System.currentTimeMillis(),
+        )
+      }
+
+      val staged = engine.downloadTrackToStaging(
+        track = task.track,
+        format = task.format,
+        bitrate = task.bitrate,
+        generateLrc = task.generateLrc,
+        settings = settings,
+        stagingDir = stagingDir,
+        onProgress = { percent, stage, message ->
+          if (!cancelled.get()) {
+            val mappedStatus = when (stage) {
+              "searching" -> DownloadStatus.SEARCHING
+              "downloading" -> DownloadStatus.DOWNLOADING
+              "converting" -> DownloadStatus.CONVERTING
+              "tagging" -> DownloadStatus.TAGGING
+              "exporting" -> DownloadStatus.EXPORTING
+              else -> DownloadStatus.DOWNLOADING
+            }
+            updateTask(taskId) { current ->
+              if (current.status.isActive) {
+                current.copy(
+                  status = mappedStatus,
+                  progress = percent.coerceIn(0, 99),
+                  stageMessage = message,
+                  updatedAtMillis = System.currentTimeMillis(),
+                )
+              } else {
+                current
+              }
+            }
+          }
+        },
+        isCancelled = { cancelled.get() },
+      )
+
+      if (cancelled.get()) {
+        throw CancellationException("Cancelled by user")
+      }
+
+      updateTask(taskId) {
+        it.copy(
+          status = DownloadStatus.EXPORTING,
+          progress = 96,
+          stageMessage = "Guardando en ${settings.outputDisplayLabel}…",
+          updatedAtMillis = System.currentTimeMillis(),
+        )
+      }
+
+      val audioFile = File(staged.audioPath)
+      val lrcFile = staged.lrcPath?.let(::File)?.takeIf { it.exists() }
+      val exported = mediaExportManager.exportTrack(
+        stagedAudioFile = audioFile,
+        stagedLrcFile = lrcFile,
+        format = task.format,
+        settings = settings,
+      )
+
+      updateTask(taskId) {
+        it.copy(
+          status = DownloadStatus.COMPLETED,
+          progress = 100,
+          stageMessage = if (exported.exportedLrc) "Guardada + letra .lrc" else "Guardada",
+          outputUri = exported.uriString,
+          outputDisplayPath = exported.displayPath,
+          fileName = exported.fileName,
+          fileSizeBytes = exported.fileSizeBytes,
+          hasLrc = exported.exportedLrc,
+          errorMessage = null,
+          updatedAtMillis = System.currentTimeMillis(),
+        )
+      }
+    } catch (ce: CancellationException) {
+      updateTask(taskId) {
+        it.copy(
+          status = DownloadStatus.CANCELLED,
+          stageMessage = "Cancelada",
+          updatedAtMillis = System.currentTimeMillis(),
+        )
+      }
+    } catch (t: Throwable) {
+      val msg = t.message?.trim().orEmpty()
+      if (cancelled.get() || msg.contains("CancelledDownloadError", ignoreCase = true)) {
+        updateTask(taskId) {
+          it.copy(
+            status = DownloadStatus.CANCELLED,
+            stageMessage = "Cancelada",
+            updatedAtMillis = System.currentTimeMillis(),
+          )
+        }
+      } else {
+        Log.e(TAG, "Download failed for task $taskId", t)
+        val friendly = cleanErrorMessage(msg)
+        updateTask(taskId) {
+          it.copy(
+            status = DownloadStatus.FAILED,
+            stageMessage = "Error en descarga",
+            errorMessage = friendly,
+            updatedAtMillis = System.currentTimeMillis(),
+          )
+        }
+      }
+    } finally {
+      stagingDir.deleteRecursively()
+      runningJobs.remove(taskId)
+      cancelFlags.remove(taskId)
+      persistSnapshot()
+      scheduleNextIfNeeded()
+    }
+  }
+
+  private fun updateTask(taskId: String, transform: (DownloadTask) -> DownloadTask) {
+    _tasks.update { list ->
+      list.map { if (it.id == taskId) transform(it) else it }
+    }
+  }
+
+  private suspend fun persistSnapshot() {
+    historyRepository.saveTasks(_tasks.value)
+  }
+
+  private fun cleanErrorMessage(raw: String): String {
+    if (raw.isBlank()) return "No se pudo descargar esta canción. Reintenta más tarde."
+    // Strip verbose Python traceback prefixes while keeping the final meaningful message
+    val lastLine = raw.lineSequence()
+      .map { it.trim() }
+      .filter { it.isNotEmpty() }
+      .lastOrNull()
+      ?: raw
+    return lastLine.removePrefix("RuntimeError: ").removePrefix("AudioProviderError: ").take(180)
+  }
+}
