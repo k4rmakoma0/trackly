@@ -82,6 +82,8 @@ fun SettingsScreen(
   onUpdateBitrate: (AudioBitrate) -> Unit,
   onUpdateGenerateLrc: (Boolean) -> Unit,
   onUpdateSkipAlbumArt: (Boolean) -> Unit,
+  onUpdateOrganizeCollections: (Boolean) -> Unit,
+  onUpdateNumberCollectionTracks: (Boolean) -> Unit,
   onUpdateAudioProvider: (AudioProviderPreset) -> Unit,
   onUpdateConcurrentDownloads: (Int) -> Unit,
   onUpdateOutputSubfolder: (String) -> Unit,
@@ -249,6 +251,20 @@ fun SettingsScreen(
             Text("Subcarpeta")
           }
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        SettingsSwitchRow(
+          title = "Subcarpeta por álbum o playlist",
+          subtitle = "Organiza descargas completas dentro de su propia carpeta",
+          checked = settings.organizeCollectionsInSubfolders,
+          onCheckedChange = onUpdateOrganizeCollections,
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        SettingsSwitchRow(
+          title = "Numerar pistas (01, 02…)",
+          subtitle = "Conserva el orden original de álbumes y playlists en el nombre del archivo",
+          checked = settings.numberCollectionTracks,
+          onCheckedChange = onUpdateNumberCollectionTracks,
+        )
       }
     }
 

@@ -8,9 +8,11 @@ import com.trackly.app.model.AppThemeMode
 import com.trackly.app.model.AudioBitrate
 import com.trackly.app.model.AudioFormat
 import com.trackly.app.model.AudioProviderPreset
+import com.trackly.app.model.CollectionInfo
 import com.trackly.app.model.DownloadTask
 import com.trackly.app.model.EngineState
 import com.trackly.app.model.ResolveResponse
+import com.trackly.app.model.SearchMode
 import com.trackly.app.model.SpotDlSettings
 import com.trackly.app.model.TrackItem
 import com.trackly.app.util.SpotifyLinkParser
@@ -41,10 +43,14 @@ enum class DownloadFilter(val label: String) {
 
 data class DiscoverUiState(
   val query: String = "",
+  val searchMode: SearchMode = SearchMode.SONGS,
   val isLoading: Boolean = false,
+  val loadingLabel: String? = null,
   val resolved: ResolveResponse? = null,
+  val previousSearchResults: ResolveResponse? = null,
   val errorMessage: String? = null,
   val selectedTrackKeys: Set<String> = emptySet(),
+  val downloadingCollectionKey: String? = null,
   val lastSharedBanner: String? = null,
 )
 
@@ -91,6 +97,16 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
     _downloadFilter.value = filter
   }
 
+  fun selectSearchMode(mode: SearchMode) {
+    val current = _discoverState.value
+    if (current.searchMode == mode) return
+    _discoverState.update { it.copy(searchMode = mode, errorMessage = null) }
+    val q = current.query.trim()
+    if (q.isNotEmpty() && !SpotifyLinkParser.isDirectUrl(q)) {
+      submitSearch(q, modeOverride = mode)
+    }
+  }
+
   fun onQueryChange(newQuery: String) {
     _discoverState.update {
       it.copy(
@@ -103,7 +119,19 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
 
   fun clearSearch() {
     searchJob?.cancel()
-    _discoverState.value = DiscoverUiState()
+    _discoverState.update { DiscoverUiState(searchMode = it.searchMode) }
+  }
+
+  fun returnToSearchResults() {
+    _discoverState.update { state ->
+      val prev = state.previousSearchResults ?: return@update state
+      state.copy(
+        resolved = prev,
+        previousSearchResults = null,
+        selectedTrackKeys = emptySet(),
+        errorMessage = null,
+      )
+    }
   }
 
   fun handleSharedText(rawText: String?) {
@@ -119,32 +147,43 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
     submitSearch(extracted)
   }
 
-  fun submitSearch(explicitQuery: String? = null) {
+  fun submitSearch(explicitQuery: String? = null, modeOverride: SearchMode? = null) {
     val raw = (explicitQuery ?: _discoverState.value.query).trim()
     if (raw.isEmpty()) {
-      _snackbarEvents.tryEmit("Escribe una canción o pega un enlace de Spotify")
+      _snackbarEvents.tryEmit("Escribe una búsqueda o pega un enlace de Spotify")
       return
     }
     val cleaned = SpotifyLinkParser.extractShareableQuery(raw) ?: raw
+    val activeMode = modeOverride ?: _discoverState.value.searchMode
     searchJob?.cancel()
     searchJob = viewModelScope.launch {
       _discoverState.update {
         it.copy(
           query = cleaned,
+          searchMode = activeMode,
           isLoading = true,
+          loadingLabel = when {
+            SpotifyLinkParser.isDirectUrl(cleaned) -> "Analizando enlace…"
+            activeMode == SearchMode.ALBUMS -> "Buscando álbumes…"
+            activeMode == SearchMode.PLAYLISTS -> "Buscando playlists…"
+            else -> "Buscando canciones…"
+          },
           errorMessage = null,
+          previousSearchResults = null,
           selectedTrackKeys = emptySet(),
         )
       }
       settingsRepo.addRecentQuery(cleaned)
       try {
         val currentSettings = settingsRepo.getCurrentSettings()
-        val result = engine.resolveQuery(cleaned, currentSettings)
+        val result = engine.resolveQuery(cleaned, currentSettings, searchMode = activeMode)
+        val hasItems = result.tracks.isNotEmpty() || result.collections.isNotEmpty()
         _discoverState.update {
           it.copy(
             isLoading = false,
+            loadingLabel = null,
             resolved = result,
-            errorMessage = if (result.tracks.isEmpty()) {
+            errorMessage = if (!hasItems) {
               "No se encontraron resultados para \"$cleaned\"."
             } else {
               null
@@ -158,9 +197,86 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
         _discoverState.update {
           it.copy(
             isLoading = false,
+            loadingLabel = null,
             errorMessage = msg,
           )
         }
+      }
+    }
+  }
+
+  fun openCollection(collection: CollectionInfo) {
+    searchJob?.cancel()
+    val previousList = _discoverState.value.resolved?.takeIf { it.collections.isNotEmpty() }
+    searchJob = viewModelScope.launch {
+      _discoverState.update {
+        it.copy(
+          isLoading = true,
+          loadingLabel = if (collection.type == "album") {
+            "Cargando pistas de \"${collection.title}\"…"
+          } else {
+            "Cargando playlist \"${collection.title}\"…"
+          },
+          errorMessage = null,
+          selectedTrackKeys = emptySet(),
+        )
+      }
+      try {
+        val currentSettings = settingsRepo.getCurrentSettings()
+        val result = engine.resolveCollection(collection, currentSettings)
+        _discoverState.update {
+          it.copy(
+            isLoading = false,
+            loadingLabel = null,
+            resolved = result,
+            previousSearchResults = previousList ?: it.previousSearchResults,
+            errorMessage = if (result.tracks.isEmpty()) {
+              "Esta colección no contiene canciones disponibles."
+            } else {
+              null
+            },
+          )
+        }
+      } catch (t: Throwable) {
+        val msg = t.message?.lineSequence()?.lastOrNull { it.isNotBlank() }
+          ?.removePrefix("RuntimeError: ")
+          ?: "No se pudo cargar la colección"
+        _discoverState.update {
+          it.copy(
+            isLoading = false,
+            loadingLabel = null,
+            errorMessage = msg,
+          )
+        }
+      }
+    }
+  }
+
+  fun downloadCollectionDirect(collection: CollectionInfo, formatOverride: AudioFormat? = null) {
+    viewModelScope.launch {
+      _discoverState.update { it.copy(downloadingCollectionKey = collection.stableKey) }
+      try {
+        val currentSettings = settingsRepo.getCurrentSettings()
+        val result = engine.resolveCollection(collection, currentSettings)
+        if (result.tracks.isEmpty()) {
+          _snackbarEvents.tryEmit("No se encontraron pistas en \"${collection.title}\"")
+        } else {
+          queueManager.enqueue(
+            tracks = result.tracks,
+            formatOverride = formatOverride,
+            collection = result.collection ?: collection,
+          )
+          val fmtLabel = (formatOverride ?: currentSettings.format).label
+          val kindLabel = if (collection.type == "album") "Álbum" else "Playlist"
+          _snackbarEvents.tryEmit("$kindLabel \"${collection.title}\": ${result.tracks.size} canciones en cola ($fmtLabel)")
+        }
+      } catch (t: Throwable) {
+        val msg = t.message?.lineSequence()?.lastOrNull { it.isNotBlank() }
+          ?.removePrefix("RuntimeError: ")
+          ?: "Error al preparar colección"
+        _snackbarEvents.tryEmit(msg)
+      } finally {
+        _discoverState.update { it.copy(downloadingCollectionKey = null) }
       }
     }
   }
@@ -194,31 +310,62 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
   }
 
   fun downloadTrack(track: TrackItem, formatOverride: AudioFormat? = null) {
-    queueManager.enqueue(listOf(track), formatOverride = formatOverride)
+    val activeCollection = _discoverState.value.resolved?.collection
+    queueManager.enqueue(
+      tracks = listOf(track),
+      formatOverride = formatOverride,
+      collection = activeCollection,
+    )
     val fmtLabel = (formatOverride ?: settings.value.format).label
     _snackbarEvents.tryEmit("En cola: ${track.name} ($fmtLabel)")
   }
 
   fun downloadAllResolved(formatOverride: AudioFormat? = null) {
-    val tracks = _discoverState.value.resolved?.tracks.orEmpty()
+    val resolved = _discoverState.value.resolved ?: return
+    val tracks = resolved.tracks
     if (tracks.isEmpty()) return
-    queueManager.enqueue(tracks, formatOverride = formatOverride)
+    queueManager.enqueue(
+      tracks = tracks,
+      formatOverride = formatOverride,
+      collection = resolved.collection,
+    )
     val fmtLabel = (formatOverride ?: settings.value.format).label
-    _snackbarEvents.tryEmit("${tracks.size} canciones añadidas a la cola ($fmtLabel)")
+    val colTitle = resolved.collection?.title
+    val msg = if (!colTitle.isNullOrBlank()) {
+      "\"$colTitle\": ${tracks.size} canciones en cola ($fmtLabel)"
+    } else {
+      "${tracks.size} canciones añadidas a la cola ($fmtLabel)"
+    }
+    _snackbarEvents.tryEmit(msg)
     _discoverState.update { it.copy(selectedTrackKeys = emptySet()) }
   }
 
   fun downloadSelectedTracks(formatOverride: AudioFormat? = null) {
     val state = _discoverState.value
-    val tracks = state.resolved?.tracks?.filter { it.stableKey in state.selectedTrackKeys }.orEmpty()
+    val resolved = state.resolved ?: return
+    val tracks = resolved.tracks.filter { it.stableKey in state.selectedTrackKeys }
     if (tracks.isEmpty()) return
-    queueManager.enqueue(tracks, formatOverride = formatOverride)
+    queueManager.enqueue(
+      tracks = tracks,
+      formatOverride = formatOverride,
+      collection = resolved.collection,
+    )
     val fmtLabel = (formatOverride ?: settings.value.format).label
     _snackbarEvents.tryEmit("${tracks.size} canciones seleccionadas en cola ($fmtLabel)")
     _discoverState.update { it.copy(selectedTrackKeys = emptySet()) }
   }
 
   fun cancelTask(taskId: String) = queueManager.cancelTask(taskId)
+  fun cancelCollection(collectionId: String) {
+    queueManager.cancelCollection(collectionId)
+    _snackbarEvents.tryEmit("Descarga de colección cancelada")
+  }
+
+  fun retryCollection(collectionId: String) {
+    queueManager.retryCollection(collectionId)
+    _snackbarEvents.tryEmit("Reintentando canciones pendientes de la colección…")
+  }
+
   fun cancelAllActive() {
     queueManager.cancelAllActive()
     _snackbarEvents.tryEmit("Descargas activas canceladas")
@@ -269,6 +416,14 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
 
   fun updateSkipAlbumArt(skip: Boolean) {
     viewModelScope.launch { settingsRepo.updateSkipAlbumArt(skip) }
+  }
+
+  fun updateOrganizeCollections(enabled: Boolean) {
+    viewModelScope.launch { settingsRepo.updateOrganizeCollections(enabled) }
+  }
+
+  fun updateNumberCollectionTracks(enabled: Boolean) {
+    viewModelScope.launch { settingsRepo.updateNumberCollectionTracks(enabled) }
   }
 
   fun updateAudioProvider(preset: AudioProviderPreset) {

@@ -31,20 +31,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Share
@@ -84,9 +86,11 @@ import com.trackly.app.model.CollectionInfo
 import com.trackly.app.model.DownloadStatus
 import com.trackly.app.model.DownloadTask
 import com.trackly.app.model.EngineState
+import com.trackly.app.model.SearchMode
 import com.trackly.app.model.SpotDlSettings
 import com.trackly.app.model.TrackItem
 import com.trackly.app.ui.DiscoverUiState
+import com.trackly.app.ui.components.ExpressiveConnectedToggleRow
 import com.trackly.app.ui.components.ExpressiveEmptyHero
 import com.trackly.app.ui.components.ExpressiveFormatSplitButton
 import com.trackly.app.ui.components.ExpressiveLoadingCard
@@ -104,8 +108,12 @@ fun DiscoverScreen(
   recentQueries: List<String>,
   tasks: List<DownloadTask>,
   onQueryChange: (String) -> Unit,
+  onSelectSearchMode: (SearchMode) -> Unit,
   onSubmitSearch: (String?) -> Unit,
   onClearSearch: () -> Unit,
+  onReturnToSearchResults: () -> Unit,
+  onOpenCollection: (CollectionInfo) -> Unit,
+  onDownloadCollectionDirect: (CollectionInfo, AudioFormat?) -> Unit,
   onToggleTrackSelection: (TrackItem) -> Unit,
   onSelectAllTracks: () -> Unit,
   onClearSelection: () -> Unit,
@@ -143,13 +151,15 @@ fun DiscoverScreen(
         )
       }
 
-      // Expressive Search / Spotify URL input box
+      // Expressive Search / Spotify URL input box + SearchMode connected pills
       item(key = "search_bar") {
         SearchInputCard(
           query = state.query,
+          searchMode = state.searchMode,
           isLoading = state.isLoading,
           sharedBanner = state.lastSharedBanner,
           onQueryChange = onQueryChange,
+          onSelectSearchMode = onSelectSearchMode,
           onSearch = {
             keyboardController?.hide()
             onSubmitSearch(null)
@@ -176,16 +186,12 @@ fun DiscoverScreen(
         }
       }
 
-      // Query resolution loading
+      // Query / Collection resolution loading
       if (state.isLoading) {
         item(key = "resolving") {
           ExpressiveLoadingCard(
-            title = if (SpotifyLinkParser.isDirectUrl(state.query)) {
-              "Analizando enlace de Spotify…"
-            } else {
-              "Buscando canciones…"
-            },
-            subtitle = "Obteniendo carátulas, artistas y metadatos",
+            title = state.loadingLabel ?: "Analizando…",
+            subtitle = "Obteniendo carátulas, pistas y metadatos",
           )
         }
       }
@@ -228,13 +234,77 @@ fun DiscoverScreen(
       }
 
       val resolved = state.resolved
-      if (resolved != null && resolved.tracks.isNotEmpty() && !state.isLoading) {
+      val hasCollections = resolved != null && resolved.collections.isNotEmpty()
+      val hasTracks = resolved != null && resolved.tracks.isNotEmpty()
+
+      if (!state.isLoading && hasCollections) {
+        item(key = "collections_header") {
+          Column(modifier = Modifier.padding(horizontal = 4.dp)) {
+            val headerText = if (resolved.kind == "search_albums") {
+              "${resolved.collections.size} álbumes encontrados"
+            } else {
+              "${resolved.collections.size} playlists encontradas"
+            }
+            Text(
+              text = headerText,
+              style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+              text = "Toca una tarjeta para ver todas las pistas o descarga directo",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
+
+        items(
+          items = resolved.collections,
+          key = { "${it.type}_${it.stableKey}" },
+        ) { col ->
+          CollectionSearchCard(
+            collection = col,
+            isDownloading = state.downloadingCollectionKey == col.stableKey,
+            onOpen = { onOpenCollection(col) },
+            onDownloadDirect = { onDownloadCollectionDirect(col, null) },
+          )
+        }
+      } else if (!state.isLoading && hasTracks) {
+        // Breadcrumb back to album/playlist search list if opened from search
+        if (state.previousSearchResults != null) {
+          item(key = "back_to_results") {
+            AssistChip(
+              onClick = onReturnToSearchResults,
+              label = { Text("Volver a resultados") },
+              leadingIcon = {
+                Icon(
+                  imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                  contentDescription = null,
+                  modifier = Modifier.size(18.dp),
+                )
+              },
+            )
+          }
+        }
+
         // Collection hero card for playlists, albums, artists
         val collection = resolved.collection
         if (collection != null) {
           item(key = "collection_hero") {
+            val primaryArtist = resolved.tracks.firstOrNull()?.albumArtist
+              ?.ifBlank { resolved.tracks.firstOrNull()?.artist }
+            val folderPreview = if (settings.organizeCollectionsInSubfolders) {
+              val sub = SpotifyLinkParser.buildCollectionSubfolder(
+                collectionType = collection.type,
+                collectionTitle = collection.title,
+                primaryArtist = primaryArtist,
+              )
+              "${settings.outputDisplayLabel}/$sub"
+            } else {
+              settings.outputDisplayLabel
+            }
             CollectionHeroCard(
               collection = collection,
+              folderPreview = folderPreview,
               selectedFormat = settings.format,
               selectedCount = state.selectedTrackKeys.size,
               totalCount = resolved.tracks.size,
@@ -244,7 +314,6 @@ fun DiscoverScreen(
             )
           }
         } else if (resolved.tracks.size == 1) {
-          // Single Spotify track spotlight card!
           item(key = "single_spotlight") {
             SingleTrackSpotlightCard(
               track = resolved.tracks.first(),
@@ -254,7 +323,6 @@ fun DiscoverScreen(
             )
           }
         } else {
-          // Search results section header
           item(key = "results_header") {
             Row(
               modifier = Modifier
@@ -265,7 +333,7 @@ fun DiscoverScreen(
             ) {
               Column {
                 Text(
-                  text = "${resolved.tracks.size} resultados",
+                  text = "${resolved.tracks.size} canciones",
                   style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
@@ -304,6 +372,7 @@ fun DiscoverScreen(
             TrackResultCard(
               track = track,
               task = taskByKey[track.stableKey],
+              showTrackNumber = resolved.collection != null,
               isSelected = isSelected,
               selectionMode = selectionMode,
               onToggleSelect = { onToggleTrackSelection(track) },
@@ -312,7 +381,6 @@ fun DiscoverScreen(
           }
         }
       } else if (!state.isLoading && state.errorMessage.isNullOrBlank()) {
-        // Recent queries chips
         if (recentQueries.isNotEmpty()) {
           item(key = "recent_queries") {
             Surface(
@@ -388,17 +456,15 @@ fun DiscoverScreen(
           }
         }
 
-        // Expressive empty-state onboarding hero
         item(key = "welcome_hero") {
           ExpressiveEmptyHero(
             icon = Icons.Rounded.GraphicEq,
             shape = MaterialShapes.Sunny.toShape(),
-            title = "Tu música de Spotify, directo en tu teléfono",
-            subtitle = "Pega cualquier enlace de canción, álbum o playlist, busca por nombre o comparte directamente desde Spotify hacia Trackly.",
+            title = "Canciones, álbumes y playlists completos",
+            subtitle = "Busca por nombre en Canciones, Álbumes o Playlists, pega cualquier enlace de Spotify o comparte directamente desde la app hacia Trackly.",
           )
         }
 
-        // Quick-tips feature cards
         item(key = "quick_tips") {
           Row(
             modifier = Modifier
@@ -407,9 +473,9 @@ fun DiscoverScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
           ) {
             QuickFeatureTile(
-              icon = Icons.Rounded.Share,
-              title = "Desde Spotify",
-              description = "Usa Compartir → Trackly",
+              icon = Icons.Rounded.Album,
+              title = "Álbumes y Playlists",
+              description = "Subcarpeta propia + pistas 01, 02…",
               containerColor = MaterialTheme.colorScheme.secondaryContainer,
               contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
               modifier = Modifier
@@ -417,9 +483,9 @@ fun DiscoverScreen(
                 .fillMaxHeight(),
             )
             QuickFeatureTile(
-              icon = Icons.Rounded.AutoAwesome,
-              title = "${settings.format.label} + .lrc",
-              description = "Carátula, tags y letras",
+              icon = Icons.Rounded.Share,
+              title = "Desde Spotify",
+              description = "Usa Compartir → Trackly",
               containerColor = MaterialTheme.colorScheme.tertiaryContainer,
               contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
               modifier = Modifier
@@ -536,7 +602,6 @@ private fun DiscoverHeader(
       }
     }
 
-    // Quick glance format pill -> jumps to Settings
     Surface(
       onClick = onOpenSettings,
       shape = RoundedCornerShape(999.dp),
@@ -563,9 +628,11 @@ private fun DiscoverHeader(
 @Composable
 private fun SearchInputCard(
   query: String,
+  searchMode: SearchMode,
   isLoading: Boolean,
   sharedBanner: String?,
   onQueryChange: (String) -> Unit,
+  onSelectSearchMode: (SearchMode) -> Unit,
   onSearch: () -> Unit,
   onClear: () -> Unit,
   onPaste: () -> Unit,
@@ -597,7 +664,11 @@ private fun SearchInputCard(
         modifier = Modifier.fillMaxWidth(),
         placeholder = {
           Text(
-            text = "Canción o enlace Spotify",
+            text = when (searchMode) {
+              SearchMode.SONGS -> "Canción o enlace Spotify"
+              SearchMode.ALBUMS -> "Nombre del álbum o enlace"
+              SearchMode.PLAYLISTS -> "Nombre de playlist o enlace"
+            },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
@@ -627,6 +698,16 @@ private fun SearchInputCard(
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onSearch() }),
       )
+
+      // Search mode selector (Songs / Albums / Playlists) hidden automatically when a direct URL is detected
+      if (detectedBadge == null) {
+        ExpressiveConnectedToggleRow(
+          options = SearchMode.entries,
+          selected = searchMode,
+          labelFor = { it.label },
+          onSelect = onSelectSearchMode,
+        )
+      }
 
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -672,9 +753,103 @@ private fun SearchInputCard(
   }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CollectionSearchCard(
+  collection: CollectionInfo,
+  isDownloading: Boolean,
+  onOpen: () -> Unit,
+  onDownloadDirect: () -> Unit,
+) {
+  Surface(
+    modifier = Modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(22.dp),
+    color = MaterialTheme.colorScheme.surfaceContainerLow,
+    onClick = onOpen,
+  ) {
+    Row(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      TrackArtwork(
+        coverUrl = collection.coverUrl,
+        contentDescription = collection.title,
+        size = 64.dp,
+        shape = RoundedCornerShape(16.dp),
+        placeholderIcon = if (collection.type == "album") {
+          Icons.Rounded.Album
+        } else {
+          Icons.AutoMirrored.Rounded.QueueMusic
+        },
+      )
+
+      Spacer(Modifier.width(12.dp))
+
+      Column(
+        modifier = Modifier.weight(1f),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        ExpressivePillBadge(
+          text = if (collection.type == "album") "ÁLBUM" else "PLAYLIST",
+          containerColor = if (collection.type == "album") {
+            MaterialTheme.colorScheme.primaryContainer
+          } else {
+            MaterialTheme.colorScheme.tertiaryContainer
+          },
+          contentColor = if (collection.type == "album") {
+            MaterialTheme.colorScheme.onPrimaryContainer
+          } else {
+            MaterialTheme.colorScheme.onTertiaryContainer
+          },
+        )
+        Text(
+          text = collection.title,
+          style = MaterialTheme.typography.titleMedium,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        if (collection.subtitle.isNotBlank()) {
+          Text(
+            text = collection.subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      }
+
+      Spacer(Modifier.width(8.dp))
+
+      if (isDownloading) {
+        CircularWavyProgressIndicator(modifier = Modifier.size(34.dp))
+      } else {
+        FilledTonalIconButton(
+          onClick = onDownloadDirect,
+          shape = CircleShape,
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Download,
+            contentDescription = "Descargar ${collection.title} completo",
+          )
+        }
+        Icon(
+          imageVector = Icons.Rounded.ChevronRight,
+          contentDescription = "Ver pistas",
+          tint = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.size(20.dp),
+        )
+      }
+    }
+  }
+}
+
 @Composable
 private fun CollectionHeroCard(
   collection: CollectionInfo,
+  folderPreview: String,
   selectedFormat: AudioFormat,
   selectedCount: Int,
   totalCount: Int,
@@ -691,7 +866,7 @@ private fun CollectionHeroCard(
       modifier = Modifier
         .fillMaxWidth()
         .padding(18.dp),
-      verticalArrangement = Arrangement.spacedBy(14.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -702,7 +877,11 @@ private fun CollectionHeroCard(
           contentDescription = collection.title,
           size = 86.dp,
           shape = RoundedCornerShape(22.dp),
-          placeholderIcon = if (collection.type == "album") Icons.Rounded.Album else Icons.AutoMirrored.Rounded.QueueMusic,
+          placeholderIcon = if (collection.type == "album") {
+            Icons.Rounded.Album
+          } else {
+            Icons.AutoMirrored.Rounded.QueueMusic
+          },
         )
         Column(
           modifier = Modifier.weight(1f),
@@ -728,9 +907,54 @@ private fun CollectionHeroCard(
             text = collection.subtitle.ifBlank { "$totalCount canciones" },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
           )
+        }
+      }
+
+      // Destination subfolder preview pill
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.Folder,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+          modifier = Modifier.size(16.dp),
+        )
+        Text(
+          text = folderPreview,
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+
+      if (!collection.note.isNullOrBlank()) {
+        Surface(
+          shape = MaterialTheme.shapes.small,
+          color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.75f),
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Info,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(16.dp),
+            )
+            Text(
+              text = collection.note,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
         }
       }
 
@@ -739,8 +963,13 @@ private fun CollectionHeroCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
+        val actionLabel = when (collection.type) {
+          "album" -> "Descargar álbum ($totalCount)"
+          "playlist" -> "Descargar playlist ($totalCount)"
+          else -> "Descargar todo ($totalCount)"
+        }
         ExpressiveFormatSplitButton(
-          primaryLabel = "Descargar todo ($totalCount)",
+          primaryLabel = actionLabel,
           selectedFormat = selectedFormat,
           onPrimaryDownload = onDownloadAll,
           onFormatDownload = onDownloadAllWithFormat,
@@ -851,6 +1080,7 @@ private fun SingleTrackSpotlightCard(
 private fun TrackResultCard(
   track: TrackItem,
   task: DownloadTask?,
+  showTrackNumber: Boolean,
   isSelected: Boolean,
   selectionMode: Boolean,
   onToggleSelect: () -> Unit,
@@ -885,12 +1115,20 @@ private fun TrackResultCard(
           onCheckedChange = { onToggleSelect() },
         )
         Spacer(Modifier.width(4.dp))
+      } else if (showTrackNumber && track.trackNumber > 0) {
+        Text(
+          text = track.trackNumber.toString().padStart(2, '0'),
+          style = MaterialTheme.typography.labelMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.width(24.dp),
+        )
+        Spacer(Modifier.width(6.dp))
       }
 
       TrackArtwork(
         coverUrl = track.coverUrl,
         contentDescription = track.name,
-        size = 54.dp,
+        size = 52.dp,
         shape = RoundedCornerShape(14.dp),
       )
 
@@ -932,7 +1170,9 @@ private fun TrackResultCard(
           overflow = TextOverflow.Ellipsis,
         )
         val detail = buildList {
-          if (track.albumName.isNotBlank() && track.albumName != track.name) add(track.albumName)
+          if (!showTrackNumber && track.albumName.isNotBlank() && track.albumName != track.name) {
+            add(track.albumName)
+          }
           if (track.duration > 0) add(SpotifyLinkParser.formatDuration(track.duration))
         }.joinToString(" • ")
         if (detail.isNotBlank()) {

@@ -144,7 +144,7 @@ if (copyBtn && shaEl) {
   });
 }
 
-// 5. Hydrate live latest GitHub Release info (graceful fallback to static v1.0.0)
+// 5. Hydrate live latest GitHub Release info (graceful fallback to static v1.1.0)
 async function syncLatestRelease() {
   try {
     const res = await fetch(RELEASE_API, {
@@ -176,7 +176,7 @@ async function syncLatestRelease() {
       }
     }
   } catch (_) {
-    // Keep pre-populated v1.0.0 defaults on offline or rate-limited requests
+    // Keep pre-populated v1.1.0 defaults on offline or rate-limited requests
   }
 }
 

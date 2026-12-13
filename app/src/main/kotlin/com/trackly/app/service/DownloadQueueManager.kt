@@ -10,9 +10,11 @@ import com.trackly.app.data.SettingsRepository
 import com.trackly.app.engine.SpotDlEngine
 import com.trackly.app.model.AudioBitrate
 import com.trackly.app.model.AudioFormat
+import com.trackly.app.model.CollectionInfo
 import com.trackly.app.model.DownloadStatus
 import com.trackly.app.model.DownloadTask
 import com.trackly.app.model.TrackItem
+import com.trackly.app.util.SpotifyLinkParser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +63,7 @@ class DownloadQueueManager(
     tracks: List<TrackItem>,
     formatOverride: AudioFormat? = null,
     bitrateOverride: AudioBitrate? = null,
+    collection: CollectionInfo? = null,
   ) {
     if (tracks.isEmpty()) return
     scope.launch {
@@ -73,6 +76,19 @@ class DownloadQueueManager(
         .map { it.track.stableKey }
         .toSet()
 
+      val batchId = collection?.let { "${it.type}:${it.stableKey}:${System.currentTimeMillis()}" }
+      val collectionFolder = if (collection != null && settings.organizeCollectionsInSubfolders) {
+        val primaryArtist = tracks.firstOrNull()?.albumArtist?.ifBlank { tracks.firstOrNull()?.artist }
+        SpotifyLinkParser.buildCollectionSubfolder(
+          collectionType = collection.type,
+          collectionTitle = collection.title,
+          primaryArtist = primaryArtist,
+        )
+      } else {
+        null
+      }
+
+      // Preserve track order in the visual list while keeping track 1 first in FIFO execution
       val newTasks = tracks
         .filter { it.stableKey !in existingActiveKeys }
         .map { track ->
@@ -82,6 +98,11 @@ class DownloadQueueManager(
             format = fmt,
             bitrate = br,
             generateLrc = settings.generateLrc,
+            collectionId = batchId,
+            collectionTitle = collection?.title,
+            collectionType = collection?.type,
+            collectionSubfolder = collectionFolder,
+            numberInCollection = collection != null && settings.numberCollectionTracks,
             status = DownloadStatus.QUEUED,
             progress = 0,
             stageMessage = "En cola…",
@@ -90,9 +111,64 @@ class DownloadQueueManager(
 
       if (newTasks.isEmpty()) return@launch
 
+      // Prepend newest batch at the top while keeping track 1..N top-to-bottom
       _tasks.update { current -> newTasks + current }
       persistSnapshot()
       startServiceAndSchedule()
+    }
+  }
+
+  fun cancelCollection(collectionId: String) {
+    val ids = _tasks.value.filter { it.collectionId == collectionId && it.status.isActive }.map { it.id }
+    ids.forEach { id ->
+      cancelFlags.computeIfAbsent(id) { AtomicBoolean(false) }.set(true)
+      runningJobs.remove(id)?.cancel()
+    }
+    _tasks.update { list ->
+      list.map { task ->
+        if (task.collectionId == collectionId && task.status.isActive) {
+          task.copy(
+            status = DownloadStatus.CANCELLED,
+            stageMessage = "Cancelada",
+            updatedAtMillis = System.currentTimeMillis(),
+          )
+        } else {
+          task
+        }
+      }
+    }
+    scope.launch {
+      persistSnapshot()
+      scheduleNextIfNeeded()
+    }
+  }
+
+  fun retryCollection(collectionId: String) {
+    scope.launch {
+      var changed = false
+      _tasks.update { list ->
+        list.map { task ->
+          if (task.collectionId == collectionId &&
+            (task.status == DownloadStatus.FAILED || task.status == DownloadStatus.CANCELLED)
+          ) {
+            changed = true
+            cancelFlags.remove(task.id)
+            task.copy(
+              status = DownloadStatus.QUEUED,
+              progress = 0,
+              stageMessage = "En cola para reintentar…",
+              errorMessage = null,
+              updatedAtMillis = System.currentTimeMillis(),
+            )
+          } else {
+            task
+          }
+        }
+      }
+      if (changed) {
+        persistSnapshot()
+        startServiceAndSchedule()
+      }
     }
   }
 
@@ -204,7 +280,6 @@ class DownloadQueueManager(
         if (availableSlots == 0) return@synchronized
 
         val nextQueued = _tasks.value
-          .asReversed() // FIFO order for queued items
           .filter { it.status == DownloadStatus.QUEUED && !runningJobs.containsKey(it.id) }
           .take(availableSlots)
 
@@ -259,6 +334,8 @@ class DownloadQueueManager(
         generateLrc = task.generateLrc,
         settings = settings,
         stagingDir = stagingDir,
+        collectionType = task.collectionType,
+        numberTracks = task.numberInCollection,
         onProgress = { percent, stage, message ->
           if (!cancelled.get()) {
             val mappedStatus = when (stage) {
@@ -290,11 +367,16 @@ class DownloadQueueManager(
         throw CancellationException("Cancelled by user")
       }
 
+      val destLabel = if (!task.collectionSubfolder.isNullOrBlank()) {
+        "${settings.outputDisplayLabel}/${task.collectionSubfolder}"
+      } else {
+        settings.outputDisplayLabel
+      }
       updateTask(taskId) {
         it.copy(
           status = DownloadStatus.EXPORTING,
           progress = 96,
-          stageMessage = "Guardando en ${settings.outputDisplayLabel}…",
+          stageMessage = "Guardando en $destLabel…",
           updatedAtMillis = System.currentTimeMillis(),
         )
       }
@@ -306,6 +388,7 @@ class DownloadQueueManager(
         stagedLrcFile = lrcFile,
         format = task.format,
         settings = settings,
+        collectionSubfolder = task.collectionSubfolder,
       )
 
       updateTask(taskId) {

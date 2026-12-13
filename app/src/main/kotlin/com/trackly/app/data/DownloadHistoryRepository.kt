@@ -42,7 +42,7 @@ class DownloadHistoryRepository(context: Context) {
   suspend fun saveTasks(tasks: List<DownloadTask>) = withContext(Dispatchers.IO) {
     mutex.withLock {
       runCatching {
-        val trimmed = tasks.take(200)
+        val trimmed = tasks.take(500)
         val tmp = File(file.parentFile, "${file.name}.tmp")
         tmp.writeText(json.encodeToString(trimmed))
         tmp.renameTo(file)

@@ -31,8 +31,12 @@ class MediaExportManager(private val context: Context) {
     stagedLrcFile: File?,
     format: AudioFormat,
     settings: SpotDlSettings,
+    collectionSubfolder: String? = null,
   ): ExportedMedia = withContext(Dispatchers.IO) {
     val safeName = SpotifyLinkParser.sanitizeFileName(stagedAudioFile.name)
+    val cleanCollectionSub = collectionSubfolder
+      ?.takeIf { it.isNotBlank() }
+      ?.let { SpotifyLinkParser.sanitizeFolderName(it) }
     val customTree = settings.customFolderUri?.let { Uri.parse(it) }
 
     if (customTree != null) {
@@ -43,6 +47,7 @@ class MediaExportManager(private val context: Context) {
         stagedLrcFile = stagedLrcFile,
         fileName = safeName,
         format = format,
+        collectionSubfolder = cleanCollectionSub,
       )
       if (safExport != null) return@withContext safExport
     }
@@ -53,6 +58,7 @@ class MediaExportManager(private val context: Context) {
       fileName = safeName,
       format = format,
       subfolder = settings.outputSubfolder.ifBlank { "Trackly" },
+      collectionSubfolder = cleanCollectionSub,
     )
   }
 
@@ -63,13 +69,22 @@ class MediaExportManager(private val context: Context) {
     stagedLrcFile: File?,
     fileName: String,
     format: AudioFormat,
+    collectionSubfolder: String?,
   ): ExportedMedia? {
     return runCatching {
       val root = DocumentFile.fromTreeUri(context, treeUri) ?: return@runCatching null
       if (!root.canWrite()) return@runCatching null
 
-      root.findFile(fileName)?.delete()
-      val targetDoc = root.createFile(format.mimeType, fileName) ?: return@runCatching null
+      val targetFolder = if (!collectionSubfolder.isNullOrBlank()) {
+        root.findFile(collectionSubfolder)?.takeIf { it.isDirectory }
+          ?: root.createDirectory(collectionSubfolder)
+          ?: root
+      } else {
+        root
+      }
+
+      targetFolder.findFile(fileName)?.delete()
+      val targetDoc = targetFolder.createFile(format.mimeType, fileName) ?: return@runCatching null
       context.contentResolver.openOutputStream(targetDoc.uri)?.use { out ->
         stagedAudioFile.inputStream().use { input -> input.copyTo(out) }
       } ?: return@runCatching null
@@ -77,8 +92,8 @@ class MediaExportManager(private val context: Context) {
       var lrcSaved = false
       if (stagedLrcFile != null && stagedLrcFile.exists()) {
         val lrcName = fileName.substringBeforeLast('.') + ".lrc"
-        root.findFile(lrcName)?.delete()
-        val lrcDoc = root.createFile("application/octet-stream", lrcName)
+        targetFolder.findFile(lrcName)?.delete()
+        val lrcDoc = targetFolder.createFile("application/octet-stream", lrcName)
         if (lrcDoc != null) {
           context.contentResolver.openOutputStream(lrcDoc.uri)?.use { out ->
             stagedLrcFile.inputStream().use { input -> input.copyTo(out) }
@@ -87,9 +102,15 @@ class MediaExportManager(private val context: Context) {
         }
       }
 
+      val displayPrefix = if (!collectionSubfolder.isNullOrBlank() && targetFolder != root) {
+        "$treeLabel/$collectionSubfolder"
+      } else {
+        treeLabel
+      }
+
       ExportedMedia(
         uriString = targetDoc.uri.toString(),
-        displayPath = "$treeLabel/$fileName",
+        displayPath = "$displayPrefix/$fileName",
         fileName = fileName,
         fileSizeBytes = stagedAudioFile.length(),
         exportedLrc = lrcSaved,
@@ -103,11 +124,17 @@ class MediaExportManager(private val context: Context) {
     fileName: String,
     format: AudioFormat,
     subfolder: String,
+    collectionSubfolder: String?,
   ): ExportedMedia {
     val cleanSub = subfolder.replace(Regex("""[^a-zA-Z0-9_\- ]"""), "").trim().ifBlank { "Trackly" }
+    val nestedSub = if (!collectionSubfolder.isNullOrBlank()) {
+      "$cleanSub/$collectionSubfolder"
+    } else {
+      cleanSub
+    }
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      val relativePath = "${Environment.DIRECTORY_MUSIC}/$cleanSub/"
+      val relativePath = "${Environment.DIRECTORY_MUSIC}/$nestedSub/"
       val resolver = context.contentResolver
       val values = ContentValues().apply {
         put(MediaStore.Audio.Media.DISPLAY_NAME, fileName)
@@ -139,7 +166,7 @@ class MediaExportManager(private val context: Context) {
         val lrcValues = ContentValues().apply {
           put(MediaStore.Downloads.DISPLAY_NAME, lrcName)
           put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
-          put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$cleanSub/")
+          put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$nestedSub/")
           put(MediaStore.Downloads.IS_PENDING, 1)
         }
         val lrcUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, lrcValues)
@@ -161,7 +188,7 @@ class MediaExportManager(private val context: Context) {
 
       return ExportedMedia(
         uriString = uri.toString(),
-        displayPath = "Music/$cleanSub/$fileName",
+        displayPath = "Music/$nestedSub/$fileName",
         fileName = fileName,
         fileSizeBytes = stagedAudioFile.length(),
         exportedLrc = lrcSaved,
@@ -170,12 +197,12 @@ class MediaExportManager(private val context: Context) {
       @Suppress("DEPRECATION")
       val musicDir = File(
         Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),
-        cleanSub,
+        nestedSub,
       )
       val targetDir = if (musicDir.exists() || musicDir.mkdirs()) {
         musicDir
       } else {
-        File(context.getExternalFilesDir(Environment.DIRECTORY_MUSIC) ?: context.filesDir, cleanSub)
+        File(context.getExternalFilesDir(Environment.DIRECTORY_MUSIC) ?: context.filesDir, nestedSub)
           .apply { mkdirs() }
       }
       val destFile = File(targetDir, fileName)
@@ -205,7 +232,7 @@ class MediaExportManager(private val context: Context) {
 
       return ExportedMedia(
         uriString = contentUri.toString(),
-        displayPath = "Music/$cleanSub/$fileName",
+        displayPath = "Music/$nestedSub/$fileName",
         fileName = fileName,
         fileSizeBytes = destFile.length(),
         exportedLrc = lrcSaved,

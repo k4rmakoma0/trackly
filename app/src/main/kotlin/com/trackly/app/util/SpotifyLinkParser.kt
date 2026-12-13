@@ -68,4 +68,26 @@ object SpotifyLinkParser {
 
   fun sanitizeFileName(name: String): String =
     name.replace(Regex("""[\\/:*?"<>|]"""), "_").trim().ifBlank { "trackly_audio" }
+
+  fun sanitizeFolderName(name: String): String =
+    name.replace(Regex("""[\\/:*?"<>|.]"""), " ")
+      .replace(Regex("""\s+"""), " ")
+      .trim()
+      .take(64)
+      .ifBlank { "Coleccion" }
+
+  fun buildCollectionSubfolder(
+    collectionType: String,
+    collectionTitle: String,
+    primaryArtist: String? = null,
+  ): String {
+    val cleanTitle = sanitizeFolderName(collectionTitle)
+    if (collectionType.equals("album", ignoreCase = true) && !primaryArtist.isNullOrBlank()) {
+      val cleanArtist = sanitizeFolderName(primaryArtist)
+      if (!cleanTitle.startsWith(cleanArtist, ignoreCase = true)) {
+        return sanitizeFolderName("$cleanArtist - $cleanTitle")
+      }
+    }
+    return cleanTitle
+  }
 }

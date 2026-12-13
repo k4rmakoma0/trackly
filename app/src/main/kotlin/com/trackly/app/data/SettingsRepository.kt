@@ -28,6 +28,8 @@ class SettingsRepository(private val context: Context) {
     val BITRATE = stringPreferencesKey("bitrate")
     val GENERATE_LRC = booleanPreferencesKey("generate_lrc")
     val SKIP_ALBUM_ART = booleanPreferencesKey("skip_album_art")
+    val ORGANIZE_COLLECTIONS = booleanPreferencesKey("organize_collections")
+    val NUMBER_COLLECTION_TRACKS = booleanPreferencesKey("number_collection_tracks")
     val AUDIO_PROVIDER = stringPreferencesKey("audio_provider")
     val OUTPUT_SUBFOLDER = stringPreferencesKey("output_subfolder")
     val CUSTOM_FOLDER_URI = stringPreferencesKey("custom_folder_uri")
@@ -47,6 +49,8 @@ class SettingsRepository(private val context: Context) {
       bitrate = AudioBitrate.fromCli(prefs[Keys.BITRATE] ?: AudioBitrate.KBPS_320.cliValue),
       generateLrc = prefs[Keys.GENERATE_LRC] ?: true,
       skipAlbumArt = prefs[Keys.SKIP_ALBUM_ART] ?: false,
+      organizeCollectionsInSubfolders = prefs[Keys.ORGANIZE_COLLECTIONS] ?: true,
+      numberCollectionTracks = prefs[Keys.NUMBER_COLLECTION_TRACKS] ?: true,
       audioProviderPreset = AudioProviderPreset.fromName(
         prefs[Keys.AUDIO_PROVIDER] ?: AudioProviderPreset.YTMUSIC_AND_YT.name,
       ),
@@ -87,6 +91,14 @@ class SettingsRepository(private val context: Context) {
 
   suspend fun updateSkipAlbumArt(skip: Boolean) {
     context.tracklyDataStore.edit { it[Keys.SKIP_ALBUM_ART] = skip }
+  }
+
+  suspend fun updateOrganizeCollections(enabled: Boolean) {
+    context.tracklyDataStore.edit { it[Keys.ORGANIZE_COLLECTIONS] = enabled }
+  }
+
+  suspend fun updateNumberCollectionTracks(enabled: Boolean) {
+    context.tracklyDataStore.edit { it[Keys.NUMBER_COLLECTION_TRACKS] = enabled }
   }
 
   suspend fun updateAudioProvider(preset: AudioProviderPreset) {

@@ -23,13 +23,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -50,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -69,6 +72,18 @@ import com.trackly.app.ui.components.ExpressivePolygonBadge
 import com.trackly.app.ui.components.TrackArtwork
 import com.trackly.app.util.SpotifyLinkParser
 
+private data class CollectionBatchSummary(
+  val collectionId: String,
+  val title: String,
+  val type: String,
+  val subfolder: String?,
+  val total: Int,
+  val completed: Int,
+  val active: Int,
+  val failed: Int,
+  val averageProgress: Float,
+)
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DownloadsScreen(
@@ -76,6 +91,8 @@ fun DownloadsScreen(
   filter: DownloadFilter,
   onSelectFilter: (DownloadFilter) -> Unit,
   onCancelTask: (String) -> Unit,
+  onCancelCollection: (String) -> Unit,
+  onRetryCollection: (String) -> Unit,
   onCancelAllActive: () -> Unit,
   onRetryTask: (String) -> Unit,
   onRetryAllFailed: () -> Unit,
@@ -90,6 +107,39 @@ fun DownloadsScreen(
   val completedCount = tasks.count { it.status == DownloadStatus.COMPLETED }
   val failedCount = tasks.count {
     it.status == DownloadStatus.FAILED || it.status == DownloadStatus.CANCELLED
+  }
+
+  val collectionBatches = remember(tasks) {
+    tasks
+      .filter { !it.collectionId.isNullOrBlank() && !it.collectionTitle.isNullOrBlank() }
+      .groupBy { it.collectionId!! }
+      .mapNotNull { (colId, group) ->
+        if (group.size < 2) return@mapNotNull null
+        val first = group.first()
+        val done = group.count { it.status == DownloadStatus.COMPLETED }
+        val act = group.count { it.status.isActive }
+        val err = group.count {
+          it.status == DownloadStatus.FAILED || it.status == DownloadStatus.CANCELLED
+        }
+        val avg = group.sumOf {
+          when (it.status) {
+            DownloadStatus.COMPLETED -> 100
+            else -> it.progress.coerceIn(0, 99)
+          }
+        }.toFloat() / (group.size * 100f)
+        CollectionBatchSummary(
+          collectionId = colId,
+          title = first.collectionTitle ?: "Colección",
+          type = first.collectionType ?: "playlist",
+          subfolder = first.collectionSubfolder,
+          total = group.size,
+          completed = done,
+          active = act,
+          failed = err,
+          averageProgress = avg.coerceIn(0f, 1f),
+        )
+      }
+      .filter { it.active > 0 || it.failed > 0 }
   }
 
   val filteredTasks = when (filter) {
@@ -179,6 +229,17 @@ fun DownloadsScreen(
         }
       }
 
+      // Active album / playlist batch progress banners
+      if (collectionBatches.isNotEmpty()) {
+        items(items = collectionBatches, key = { "batch_${it.collectionId}" }) { batch ->
+          CollectionBatchCard(
+            batch = batch,
+            onCancelBatch = { onCancelCollection(batch.collectionId) },
+            onRetryBatch = { onRetryCollection(batch.collectionId) },
+          )
+        }
+      }
+
       // Material 3 Expressive connected ToggleButton filter bar
       if (tasks.isNotEmpty()) {
         item(key = "filter_bar") {
@@ -198,7 +259,7 @@ fun DownloadsScreen(
             shape = MaterialShapes.Clover4Leaf.toShape(),
             title = if (tasks.isEmpty()) "Tu cola está vacía" else "Sin canciones en esta vista",
             subtitle = if (tasks.isEmpty()) {
-              "Busca una canción o comparte un enlace de Spotify para empezar a descargar en segundo plano."
+              "Busca una canción, álbum o playlist —o comparte un enlace de Spotify— para descargar en segundo plano."
             } else {
               "Cambia el filtro superior para ver otras descargas."
             },
@@ -282,6 +343,126 @@ fun DownloadsScreen(
               contentDescription = "Limpiar completadas",
             )
           }
+        }
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CollectionBatchCard(
+  batch: CollectionBatchSummary,
+  onCancelBatch: () -> Unit,
+  onRetryBatch: () -> Unit,
+) {
+  Surface(
+    modifier = Modifier.fillMaxWidth(),
+    shape = MaterialTheme.shapes.extraLarge,
+    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.52f),
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Row(
+          modifier = Modifier.weight(1f),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          ExpressivePolygonBadge(
+            icon = if (batch.type == "album") {
+              Icons.Rounded.Album
+            } else {
+              Icons.AutoMirrored.Rounded.QueueMusic
+            },
+            size = 42.dp,
+            iconSize = 20.dp,
+            shape = MaterialShapes.Cookie9Sided.toShape(),
+          )
+          Column(modifier = Modifier.weight(1f)) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              ExpressivePillBadge(
+                text = if (batch.type == "album") "ÁLBUM" else "PLAYLIST",
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+              )
+              Text(
+                text = "${batch.completed}/${batch.total} listas",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+              )
+            }
+            Text(
+              text = batch.title,
+              style = MaterialTheme.typography.titleMedium,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+          if (batch.failed > 0) {
+            FilledTonalIconButton(
+              onClick = onRetryBatch,
+              modifier = Modifier.size(36.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Refresh,
+                contentDescription = "Reintentar colección",
+                modifier = Modifier.size(18.dp),
+              )
+            }
+          }
+          if (batch.active > 0) {
+            IconButton(
+              onClick = onCancelBatch,
+              modifier = Modifier.size(36.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = "Cancelar colección",
+                modifier = Modifier.size(18.dp),
+              )
+            }
+          }
+        }
+      }
+
+      LinearWavyProgressIndicator(
+        progress = { batch.averageProgress.coerceIn(0.02f, 1f) },
+        modifier = Modifier.fillMaxWidth(),
+      )
+
+      if (!batch.subfolder.isNullOrBlank()) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Folder,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+            modifier = Modifier.size(15.dp),
+          )
+          Text(
+            text = "Subcarpeta: ${batch.subfolder}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
         }
       }
     }
@@ -425,7 +606,6 @@ private fun DownloadTaskCard(
         }
       }
 
-      // Live Material 3 Expressive Wavy Progress bar for active downloads!
       if (task.status.isActive) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
           if (task.progress <= 3 || task.status == DownloadStatus.QUEUED) {
@@ -462,7 +642,6 @@ private fun DownloadTaskCard(
         }
       }
 
-      // Completed actions (Open + Share + Path)
       if (task.status == DownloadStatus.COMPLETED) {
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -518,7 +697,6 @@ private fun DownloadTaskCard(
         }
       }
 
-      // Error / Cancelled actions with Retry
       if (task.status == DownloadStatus.FAILED || task.status == DownloadStatus.CANCELLED) {
         Row(
           modifier = Modifier.fillMaxWidth(),

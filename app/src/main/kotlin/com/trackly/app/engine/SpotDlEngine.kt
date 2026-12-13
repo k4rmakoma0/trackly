@@ -10,9 +10,11 @@ import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 import com.trackly.app.model.AudioBitrate
 import com.trackly.app.model.AudioFormat
+import com.trackly.app.model.CollectionInfo
 import com.trackly.app.model.EngineInfo
 import com.trackly.app.model.EngineState
 import com.trackly.app.model.ResolveResponse
+import com.trackly.app.model.SearchMode
 import com.trackly.app.model.SpotDlSettings
 import com.trackly.app.model.TrackItem
 import kotlinx.coroutines.Dispatchers
@@ -63,6 +65,8 @@ private data class PythonDownloadConfig(
   @SerialName("generate_lrc") val generateLrc: Boolean,
   @SerialName("skip_album_art") val skipAlbumArt: Boolean,
   @SerialName("audio_providers") val audioProviders: List<String>,
+  @SerialName("number_tracks") val numberTracks: Boolean = false,
+  @SerialName("collection_type") val collectionType: String = "",
 )
 
 class SpotDlEngine(private val context: Context) {
@@ -195,11 +199,27 @@ class SpotDlEngine(private val context: Context) {
   suspend fun resolveQuery(
     query: String,
     settings: SpotDlSettings,
+    searchMode: SearchMode = SearchMode.SONGS,
     limit: Int = 15,
   ): ResolveResponse = withContext(Dispatchers.IO) {
     ensureInitialized(settings)
     val module = bridgeModule ?: error("Motor spotDL no disponible")
-    val raw = module.callAttr("resolve_query", query, limit).toString()
+    val raw = module.callAttr("resolve_query", query, limit, searchMode.apiValue).toString()
+    json.decodeFromString<ResolveResponse>(raw)
+  }
+
+  suspend fun resolveCollection(
+    collection: CollectionInfo,
+    settings: SpotDlSettings,
+  ): ResolveResponse = withContext(Dispatchers.IO) {
+    ensureInitialized(settings)
+    val module = bridgeModule ?: error("Motor spotDL no disponible")
+    val target = if (collection.sourceUrl.contains("open.spotify.com")) {
+      collection.sourceUrl
+    } else {
+      collection.id.ifBlank { collection.sourceUrl }
+    }
+    val raw = module.callAttr("resolve_collection", collection.type, target).toString()
     json.decodeFromString<ResolveResponse>(raw)
   }
 
@@ -210,6 +230,8 @@ class SpotDlEngine(private val context: Context) {
     generateLrc: Boolean,
     settings: SpotDlSettings,
     stagingDir: File,
+    collectionType: String? = null,
+    numberTracks: Boolean = false,
     onProgress: (percent: Int, stage: String, message: String) -> Unit,
     isCancelled: () -> Boolean,
   ): StagedDownloadResult = withContext(Dispatchers.IO) {
@@ -224,6 +246,8 @@ class SpotDlEngine(private val context: Context) {
         generateLrc = generateLrc,
         skipAlbumArt = settings.skipAlbumArt,
         audioProviders = settings.audioProviderPreset.providers,
+        numberTracks = numberTracks,
+        collectionType = collectionType.orEmpty(),
       ),
     )
 

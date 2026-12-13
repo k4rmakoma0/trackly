@@ -567,17 +567,30 @@ def _resolve_spotify_embed(url: str) -> Optional[Dict[str, Any]]:
         if not tracks:
             return _resolve_spotify_oembed(url, kind, item_id)
 
+        is_truncated = kind == "playlist" and len(tracks) >= 100
+        note = (
+            "Los enlaces públicos de Spotify muestran hasta 100 canciones. "
+            "Para playlists más grandes, configura tu Spotify API en Ajustes."
+            if is_truncated
+            else None
+        )
+
         return {
             "kind": kind,
             "source": "spotify_embed",
             "collection": {
+                "id": item_id,
                 "type": kind,
                 "title": title,
                 "subtitle": subtitle or f"{len(tracks)} canciones",
                 "cover_url": visual_cover,
                 "source_url": url,
                 "track_count": len(tracks),
+                "year": str(release_year) if release_year else "",
+                "is_truncated": is_truncated,
+                "note": note,
             },
+            "collections": [],
             "tracks": tracks,
         }
     except Exception as exc:
@@ -799,16 +812,357 @@ def _resolve_youtube_url(url: str) -> Dict[str, Any]:
     }
 
 
-def resolve_query(query: str, limit: int = 15) -> str:
-    """Resolve a Spotify URL, YouTube URL, shared text, or search term into tracks JSON."""
+def _upgrade_thumb(url: Optional[str]) -> Optional[str]:
+    if not url:
+        return None
+    if "=w" in url:
+        return re.sub(r"=w\d+-h\d+", "=w544-h544", url)
+    return url
+
+
+def _search_ytmusic_albums(query: str, limit: int = 12) -> List[Dict[str, Any]]:
+    from ytmusicapi import YTMusic
+
+    ytm = YTMusic()
+    raw_results = ytm.search(query, filter="albums", limit=limit) or []
+    collections: List[Dict[str, Any]] = []
+    seen: set[str] = set()
+    for item in raw_results:
+        browse_id = item.get("browseId")
+        if not browse_id or browse_id in seen:
+            continue
+        seen.add(browse_id)
+        title = item.get("title") or "Álbum"
+        raw_artists = item.get("artists") or []
+        artists = [a.get("name") for a in raw_artists if isinstance(a, dict) and a.get("name")]
+        artist_str = ", ".join(artists) if artists else "Artista"
+        year = str(item.get("year") or "")
+        album_type = item.get("type") or "Álbum"
+        thumbs = item.get("thumbnails") or []
+        cover = _upgrade_thumb(thumbs[-1].get("url")) if thumbs else None
+        sub_parts = [p for p in [artist_str, year, album_type] if p]
+        collections.append(
+            {
+                "id": browse_id,
+                "type": "album",
+                "title": title,
+                "subtitle": " • ".join(sub_parts),
+                "cover_url": cover,
+                "source_url": f"https://music.youtube.com/browse/{browse_id}",
+                "track_count": 0,
+                "year": year,
+                "is_truncated": False,
+                "note": None,
+            }
+        )
+        if len(collections) >= limit:
+            break
+    return collections
+
+
+def _search_ytmusic_playlists(query: str, limit: int = 12) -> List[Dict[str, Any]]:
+    from ytmusicapi import YTMusic
+
+    ytm = YTMusic()
+    combined: List[Dict[str, Any]] = []
+    for flt in ("community_playlists", "featured_playlists"):
+        try:
+            combined.extend(ytm.search(query, filter=flt, limit=limit) or [])
+        except Exception:
+            pass
+    if not combined:
+        try:
+            combined = ytm.search(query, filter="playlists", limit=limit) or []
+        except Exception:
+            combined = []
+
+    collections: List[Dict[str, Any]] = []
+    seen: set[str] = set()
+    for item in combined:
+        browse_id = item.get("browseId") or ""
+        if not browse_id:
+            continue
+        pl_id = browse_id[2:] if browse_id.startswith("VL") else browse_id
+        if pl_id in seen:
+            continue
+        seen.add(pl_id)
+        title = item.get("title") or "Playlist"
+        author = item.get("author") or ""
+        if isinstance(author, list):
+            author = ", ".join(a.get("name", "") for a in author if isinstance(a, dict) and a.get("name"))
+        item_count_raw = str(item.get("itemCount") or "")
+        count_digits = re.sub(r"[^0-9]", "", item_count_raw)
+        track_count = int(count_digits) if count_digits.isdigit() else 0
+        thumbs = item.get("thumbnails") or []
+        cover = _upgrade_thumb(thumbs[-1].get("url")) if thumbs else None
+        sub_parts = []
+        if author:
+            sub_parts.append(str(author))
+        if track_count > 0:
+            sub_parts.append(f"{track_count} canciones")
+        collections.append(
+            {
+                "id": pl_id,
+                "type": "playlist",
+                "title": title,
+                "subtitle": " • ".join(sub_parts) or "Playlist",
+                "cover_url": cover,
+                "source_url": f"https://music.youtube.com/playlist?list={pl_id}",
+                "track_count": track_count,
+                "year": "",
+                "is_truncated": False,
+                "note": None,
+            }
+        )
+        if len(collections) >= limit:
+            break
+    return collections
+
+
+def _search_spotify_official_collections(query: str, kind: str, limit: int = 12) -> List[Dict[str, Any]]:
+    from spotdl.utils.spotify import SpotifyClient
+
+    client = SpotifyClient()
+    sp_type = "album" if kind == "albums" else "playlist"
+    res = client.search(q=query, type=sp_type, limit=limit) or {}
+    key = "albums" if sp_type == "album" else "playlists"
+    items = (res.get(key) or {}).get("items") or []
+    collections: List[Dict[str, Any]] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        cid = item.get("id") or ""
+        title = item.get("name") or sp_type.capitalize()
+        cover = _best_image_url(item.get("images"))
+        sp_url = (item.get("external_urls") or {}).get("spotify") or f"https://open.spotify.com/{sp_type}/{cid}"
+        if sp_type == "album":
+            artists = [a.get("name") for a in (item.get("artists") or []) if isinstance(a, dict) and a.get("name")]
+            year = str(item.get("release_date") or "")[:4]
+            total = int(item.get("total_tracks") or 0)
+            sub_parts = [p for p in [", ".join(artists), year, f"{total} canciones" if total else ""] if p]
+            collections.append(
+                {
+                    "id": cid,
+                    "type": "album",
+                    "title": title,
+                    "subtitle": " • ".join(sub_parts),
+                    "cover_url": cover,
+                    "source_url": sp_url,
+                    "track_count": total,
+                    "year": year,
+                    "is_truncated": False,
+                    "note": None,
+                }
+            )
+        else:
+            owner = (item.get("owner") or {}).get("display_name") or "Spotify"
+            total = int((item.get("tracks") or {}).get("total") or 0)
+            sub = f"{owner} • {total} canciones" if total else owner
+            collections.append(
+                {
+                    "id": cid,
+                    "type": "playlist",
+                    "title": title,
+                    "subtitle": sub,
+                    "cover_url": cover,
+                    "source_url": sp_url,
+                    "track_count": total,
+                    "year": "",
+                    "is_truncated": False,
+                    "note": None,
+                }
+            )
+    return collections
+
+
+def resolve_collection(collection_type: str, collection_id_or_url: str) -> str:
+    """Resolve all tracks of an album or playlist (Spotify URL or YTMusic browseId/playlistId)."""
+    raw = (collection_id_or_url or "").strip()
+    if not raw:
+        raise RuntimeError("Identificador de colección vacío")
+
+    if "open.spotify.com" in raw or "spotify:" in raw or "spotify.link" in raw:
+        return resolve_query(raw, limit=250, search_mode="songs")
+
+    from ytmusicapi import YTMusic
+
+    ytm = YTMusic()
+    kind = (collection_type or "album").lower()
+
+    if kind == "album":
+        data = ytm.get_album(raw)
+        if not data:
+            raise RuntimeError("No se encontró el álbum seleccionado.")
+        album_title = data.get("title") or "Álbum"
+        raw_album_artists = data.get("artists") or []
+        album_artists = [a.get("name") for a in raw_album_artists if isinstance(a, dict) and a.get("name")]
+        album_artist = album_artists[0] if album_artists else "Artista"
+        year_str = str(data.get("year") or "")
+        year = int(year_str) if year_str.isdigit() else 0
+        thumbs = data.get("thumbnails") or []
+        album_cover = _upgrade_thumb(thumbs[-1].get("url")) if thumbs else None
+        raw_tracks = data.get("tracks") or []
+        total = len(raw_tracks)
+        source_url = f"https://music.youtube.com/browse/{raw}"
+
+        tracks: List[Dict[str, Any]] = []
+        for idx, t in enumerate(raw_tracks, 1):
+            vid = t.get("videoId")
+            if not vid:
+                continue
+            t_artists = [
+                a.get("name") for a in (t.get("artists") or [])
+                if isinstance(a, dict) and a.get("name")
+            ] or album_artists or [album_artist]
+            yt_url = f"https://music.youtube.com/watch?v={vid}"
+            tracks.append(
+                {
+                    "song_id": vid,
+                    "name": t.get("title") or f"Pista {idx}",
+                    "artist": t_artists[0],
+                    "artists": t_artists,
+                    "album_name": album_title,
+                    "album_artist": album_artist,
+                    "album_id": raw,
+                    "artist_id": "",
+                    "duration": int(t.get("duration_seconds") or 0),
+                    "year": year,
+                    "date": year_str,
+                    "track_number": int(t.get("trackNumber") or idx),
+                    "tracks_count": total,
+                    "disc_number": 1,
+                    "disc_count": 1,
+                    "explicit": bool(t.get("isExplicit", False)),
+                    "url": yt_url,
+                    "cover_url": album_cover,
+                    "isrc": "",
+                    "publisher": "",
+                    "genres": [],
+                    "copyright_text": None,
+                    "download_url": yt_url,
+                    "list_name": album_title,
+                    "list_url": source_url,
+                    "list_position": idx,
+                    "list_length": total,
+                }
+            )
+
+        sub_parts = [p for p in [", ".join(album_artists) if album_artists else album_artist, year_str, f"{len(tracks)} canciones"] if p]
+        return json.dumps(
+            {
+                "kind": "album",
+                "source": "ytmusic",
+                "collection": {
+                    "id": raw,
+                    "type": "album",
+                    "title": album_title,
+                    "subtitle": " • ".join(sub_parts),
+                    "cover_url": album_cover,
+                    "source_url": source_url,
+                    "track_count": len(tracks),
+                    "year": year_str,
+                    "is_truncated": False,
+                    "note": None,
+                },
+                "collections": [],
+                "tracks": tracks,
+            },
+            ensure_ascii=False,
+        )
+
+    # Playlist
+    pl_id = raw[2:] if raw.startswith("VL") else raw
+    data = ytm.get_playlist(pl_id, limit=250)
+    if not data:
+        raise RuntimeError("No se encontró la playlist seleccionada.")
+    pl_title = data.get("title") or "Playlist"
+    author_obj = data.get("author")
+    author = author_obj.get("name") if isinstance(author_obj, dict) else str(author_obj or "")
+    thumbs = data.get("thumbnails") or []
+    pl_cover = _upgrade_thumb(thumbs[-1].get("url")) if thumbs else None
+    raw_tracks = [t for t in (data.get("tracks") or []) if isinstance(t, dict) and t.get("videoId")]
+    total = len(raw_tracks)
+    source_url = f"https://music.youtube.com/playlist?list={pl_id}"
+
+    tracks = []
+    for idx, t in enumerate(raw_tracks, 1):
+        vid = t.get("videoId")
+        t_artists = [
+            a.get("name") for a in (t.get("artists") or [])
+            if isinstance(a, dict) and a.get("name")
+        ] or ["Artista desconocido"]
+        alb_obj = t.get("album")
+        alb_name = alb_obj.get("name") if isinstance(alb_obj, dict) and alb_obj.get("name") else pl_title
+        t_thumbs = t.get("thumbnails") or []
+        t_cover = _upgrade_thumb(t_thumbs[-1].get("url")) if t_thumbs else pl_cover
+        yt_url = f"https://music.youtube.com/watch?v={vid}"
+        tracks.append(
+            {
+                "song_id": vid,
+                "name": t.get("title") or f"Pista {idx}",
+                "artist": t_artists[0],
+                "artists": t_artists,
+                "album_name": alb_name,
+                "album_artist": t_artists[0],
+                "album_id": pl_id,
+                "artist_id": "",
+                "duration": int(t.get("duration_seconds") or 0),
+                "year": 0,
+                "date": "",
+                "track_number": idx,
+                "tracks_count": total,
+                "disc_number": 1,
+                "disc_count": 1,
+                "explicit": bool(t.get("isExplicit", False)),
+                "url": yt_url,
+                "cover_url": t_cover,
+                "isrc": "",
+                "publisher": "",
+                "genres": [],
+                "copyright_text": None,
+                "download_url": yt_url,
+                "list_name": pl_title,
+                "list_url": source_url,
+                "list_position": idx,
+                "list_length": total,
+            }
+        )
+
+    sub = f"{author} • {len(tracks)} canciones" if author else f"{len(tracks)} canciones"
+    return json.dumps(
+        {
+            "kind": "playlist",
+            "source": "ytmusic",
+            "collection": {
+                "id": pl_id,
+                "type": "playlist",
+                "title": pl_title,
+                "subtitle": sub,
+                "cover_url": pl_cover,
+                "source_url": source_url,
+                "track_count": len(tracks),
+                "year": "",
+                "is_truncated": False,
+                "note": None,
+            },
+            "collections": [],
+            "tracks": tracks,
+        },
+        ensure_ascii=False,
+    )
+
+
+def resolve_query(query: str, limit: int = 15, search_mode: str = "songs") -> str:
+    """Resolve a Spotify URL, YouTube URL, shared text, or search term (songs/albums/playlists)."""
     raw = (query or "").strip()
     if not raw:
-        return json.dumps({"kind": "search", "source": "none", "collection": None, "tracks": []})
+        return json.dumps({"kind": "search", "source": "none", "collection": None, "collections": [], "tracks": []})
 
     spotify_url = _extract_spotify_url(raw)
     if spotify_url:
         match = _SPOTIFY_PATH_RE.search(spotify_url)
         kind = match.group(1) if match else "track"
+        item_id = match.group(2) if match else ""
 
         # 1. If the user configured Official Spotify API credentials, use spotDL's official Spotipy path first
         if _SPOTIFY_READY and _SPOTIFY_MODE == "official":
@@ -828,18 +1182,23 @@ def resolve_query(query: str, limit: int = 15) -> str:
                             else f"{len(tracks)} canciones"
                         )
                         collection = {
+                            "id": item_id,
                             "type": kind,
                             "title": col_title,
                             "subtitle": col_sub,
                             "cover_url": first.get("cover_url"),
                             "source_url": spotify_url,
                             "track_count": len(tracks),
+                            "year": str(first.get("year") or "") if first.get("year") else "",
+                            "is_truncated": False,
+                            "note": None,
                         }
                     return json.dumps(
                         {
                             "kind": kind,
                             "source": f"spotdl_{_SPOTIFY_MODE}",
                             "collection": collection,
+                            "collections": [],
                             "tracks": tracks,
                         },
                         ensure_ascii=False,
@@ -865,6 +1224,7 @@ def resolve_query(query: str, limit: int = 15) -> str:
                             "kind": kind,
                             "source": f"spotdl_{_SPOTIFY_MODE}",
                             "collection": None,
+                            "collections": [],
                             "tracks": tracks,
                         },
                         ensure_ascii=False,
@@ -879,9 +1239,47 @@ def resolve_query(query: str, limit: int = 15) -> str:
     youtube_url = _extract_youtube_url(raw)
     if youtube_url:
         res = _resolve_youtube_url(youtube_url)
+        res.setdefault("collections", [])
         return json.dumps(res, ensure_ascii=False)
 
-    # 3. Text search: use Official Spotify API if configured, otherwise instant YouTube Music search
+    mode = (search_mode or "songs").lower()
+
+    # 3. Album / Playlist text search
+    if mode in ("albums", "playlists"):
+        if _SPOTIFY_READY and _SPOTIFY_MODE == "official":
+            try:
+                sp_cols = _search_spotify_official_collections(raw, mode, limit=limit)
+                if sp_cols:
+                    return json.dumps(
+                        {
+                            "kind": f"search_{mode}",
+                            "source": f"spotdl_{_SPOTIFY_MODE}",
+                            "collection": None,
+                            "collections": sp_cols,
+                            "tracks": [],
+                        },
+                        ensure_ascii=False,
+                    )
+            except Exception as exc:
+                logger.warning("Official Spotify %s search fell back to YTMusic: %s", mode, exc)
+
+        ytm_cols = (
+            _search_ytmusic_albums(raw, limit=limit)
+            if mode == "albums"
+            else _search_ytmusic_playlists(raw, limit=limit)
+        )
+        return json.dumps(
+            {
+                "kind": f"search_{mode}",
+                "source": "ytmusic",
+                "collection": None,
+                "collections": ytm_cols,
+                "tracks": [],
+            },
+            ensure_ascii=False,
+        )
+
+    # 4. Song text search: use Official Spotify API if configured, otherwise instant YouTube Music search
     if _SPOTIFY_READY and _SPOTIFY_MODE == "official":
         try:
             from spotdl.utils.search import get_search_results
@@ -894,6 +1292,7 @@ def resolve_query(query: str, limit: int = 15) -> str:
                         "kind": "search",
                         "source": f"spotdl_{_SPOTIFY_MODE}",
                         "collection": None,
+                        "collections": [],
                         "tracks": tracks,
                     },
                     ensure_ascii=False,
@@ -907,6 +1306,7 @@ def resolve_query(query: str, limit: int = 15) -> str:
             "kind": "search",
             "source": "ytmusic",
             "collection": None,
+            "collections": [],
             "tracks": ytm_tracks,
         },
         ensure_ascii=False,
@@ -994,9 +1394,18 @@ def download_track(
     audio_providers = cfg.get("audio_providers") or ["youtube-music", "youtube"]
     generate_lrc = bool(cfg.get("generate_lrc", False))
     skip_album_art = bool(cfg.get("skip_album_art", False))
+    number_tracks = bool(cfg.get("number_tracks", False))
+    collection_type = (cfg.get("collection_type") or "").lower()
     lyrics_providers = ["synced", "musixmatch", "azlyrics"] if generate_lrc else []
 
-    output_template = os.path.join(staging_dir, "{artists} - {title}.{output-ext}")
+    if number_tracks and collection_type == "album":
+        filename_pattern = "{track-number} - {title}.{output-ext}"
+    elif number_tracks and collection_type in ("playlist", "artist"):
+        filename_pattern = "{list-position} - {artists} - {title}.{output-ext}"
+    else:
+        filename_pattern = "{artists} - {title}.{output-ext}"
+
+    output_template = os.path.join(staging_dir, filename_pattern)
 
     downloader_settings: Dict[str, Any] = {
         "audio_providers": audio_providers,
@@ -1008,6 +1417,7 @@ def download_track(
         "overwrite": "force",
         "generate_lrc": generate_lrc,
         "skip_album_art": skip_album_art,
+        "playlist_numbering": bool(number_tracks and collection_type in ("playlist", "artist")),
         "simple_tui": True,
         "threads": 1,
         "preload": False,

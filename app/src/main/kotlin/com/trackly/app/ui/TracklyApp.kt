@@ -142,8 +142,15 @@ fun TracklyApp(
             recentQueries = recentQueries,
             tasks = tasks,
             onQueryChange = viewModel::onQueryChange,
-            onSubmitSearch = viewModel::submitSearch,
+            onSelectSearchMode = viewModel::selectSearchMode,
+            onSubmitSearch = { q -> viewModel.submitSearch(q) },
             onClearSearch = viewModel::clearSearch,
+            onReturnToSearchResults = viewModel::returnToSearchResults,
+            onOpenCollection = viewModel::openCollection,
+            onDownloadCollectionDirect = { col, fmt ->
+              requestNotifPermissionIfNeeded()
+              viewModel.downloadCollectionDirect(col, fmt)
+            },
             onToggleTrackSelection = viewModel::toggleTrackSelection,
             onSelectAllTracks = viewModel::selectAllResolvedTracks,
             onClearSelection = viewModel::clearTrackSelection,
@@ -169,6 +176,11 @@ fun TracklyApp(
             filter = downloadFilter,
             onSelectFilter = viewModel::selectDownloadFilter,
             onCancelTask = viewModel::cancelTask,
+            onCancelCollection = viewModel::cancelCollection,
+            onRetryCollection = { colId ->
+              requestNotifPermissionIfNeeded()
+              viewModel.retryCollection(colId)
+            },
             onCancelAllActive = viewModel::cancelAllActive,
             onRetryTask = { id ->
               requestNotifPermissionIfNeeded()
@@ -190,6 +202,8 @@ fun TracklyApp(
             onUpdateBitrate = viewModel::updateBitrate,
             onUpdateGenerateLrc = viewModel::updateGenerateLrc,
             onUpdateSkipAlbumArt = viewModel::updateSkipAlbumArt,
+            onUpdateOrganizeCollections = viewModel::updateOrganizeCollections,
+            onUpdateNumberCollectionTracks = viewModel::updateNumberCollectionTracks,
             onUpdateAudioProvider = viewModel::updateAudioProvider,
             onUpdateConcurrentDownloads = viewModel::updateConcurrentDownloads,
             onUpdateOutputSubfolder = viewModel::updateOutputSubfolder,

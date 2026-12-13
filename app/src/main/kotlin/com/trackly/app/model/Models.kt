@@ -72,11 +72,20 @@ enum class AppThemeMode(val label: String) {
 }
 
 @Serializable
+enum class SearchMode(val apiValue: String, val label: String) {
+  SONGS("songs", "Canciones"),
+  ALBUMS("albums", "Álbumes"),
+  PLAYLISTS("playlists", "Playlists"),
+}
+
+@Serializable
 data class SpotDlSettings(
   val format: AudioFormat = AudioFormat.MP3,
   val bitrate: AudioBitrate = AudioBitrate.KBPS_320,
   val generateLrc: Boolean = true,
   val skipAlbumArt: Boolean = false,
+  val organizeCollectionsInSubfolders: Boolean = true,
+  val numberCollectionTracks: Boolean = true,
   val audioProviderPreset: AudioProviderPreset = AudioProviderPreset.YTMUSIC_AND_YT,
   val outputSubfolder: String = "Trackly",
   val customFolderUri: String? = null,
@@ -132,19 +141,27 @@ data class TrackItem(
 
 @Serializable
 data class CollectionInfo(
+  val id: String = "",
   val type: String = "playlist",
   val title: String = "",
   val subtitle: String = "",
   @SerialName("cover_url") val coverUrl: String? = null,
   @SerialName("source_url") val sourceUrl: String = "",
   @SerialName("track_count") val trackCount: Int = 0,
-)
+  val year: String = "",
+  @SerialName("is_truncated") val isTruncated: Boolean = false,
+  val note: String? = null,
+) {
+  val stableKey: String
+    get() = id.ifBlank { sourceUrl.ifBlank { "$type-$title" } }
+}
 
 @Serializable
 data class ResolveResponse(
   val kind: String = "search",
   val source: String = "spotdl",
   val collection: CollectionInfo? = null,
+  val collections: List<CollectionInfo> = emptyList(),
   val tracks: List<TrackItem> = emptyList(),
 )
 
@@ -184,6 +201,11 @@ data class DownloadTask(
   val format: AudioFormat,
   val bitrate: AudioBitrate,
   val generateLrc: Boolean,
+  val collectionId: String? = null,
+  val collectionTitle: String? = null,
+  val collectionType: String? = null,
+  val collectionSubfolder: String? = null,
+  val numberInCollection: Boolean = false,
   val status: DownloadStatus = DownloadStatus.QUEUED,
   val progress: Int = 0,
   val stageMessage: String = "En cola…",

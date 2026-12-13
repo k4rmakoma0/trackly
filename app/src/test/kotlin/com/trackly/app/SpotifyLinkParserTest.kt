@@ -66,4 +66,32 @@ class SpotifyLinkParserTest {
     assertEquals(AudioBitrate.KBPS_320, AudioBitrate.fromCli("320k"))
     assertEquals(AudioBitrate.AUTO, AudioBitrate.fromCli("invalid"))
   }
+
+  @Test
+  fun buildsCleanAlbumAndPlaylistSubfolders() {
+    assertEquals(
+      "Daft Punk - Random Access Memories",
+      SpotifyLinkParser.buildCollectionSubfolder(
+        collectionType = "album",
+        collectionTitle = "Random Access Memories",
+        primaryArtist = "Daft Punk",
+      ),
+    )
+    assertEquals(
+      "Daft Punk - Discovery",
+      SpotifyLinkParser.buildCollectionSubfolder(
+        collectionType = "album",
+        collectionTitle = "Daft Punk - Discovery",
+        primaryArtist = "Daft Punk",
+      ),
+    )
+    assertEquals(
+      "Top Hits 2026 Best",
+      SpotifyLinkParser.buildCollectionSubfolder(
+        collectionType = "playlist",
+        collectionTitle = "Top Hits 2026: Best...",
+        primaryArtist = "Spotify",
+      ),
+    )
+  }
 }
