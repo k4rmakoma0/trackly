@@ -23,9 +23,26 @@ android {
     }
   }
 
+  signingConfigs {
+    create("release") {
+      val ksPath = System.getenv("TRACKLY_KEYSTORE_PATH")
+      val ksPass = System.getenv("TRACKLY_KEYSTORE_PASSWORD")
+      val kAlias = System.getenv("TRACKLY_KEY_ALIAS")
+      val kPass = System.getenv("TRACKLY_KEY_PASSWORD")
+      if (!ksPath.isNullOrBlank() && !ksPass.isNullOrBlank() && !kAlias.isNullOrBlank() && !kPass.isNullOrBlank()) {
+        storeFile = file(ksPath)
+        storePassword = ksPass
+        keyAlias = kAlias
+        keyPassword = kPass
+      }
+    }
+  }
+
   buildTypes {
     release {
       isMinifyEnabled = false
+      val releaseConfig = signingConfigs.getByName("release")
+      signingConfig = if (releaseConfig.storeFile != null) releaseConfig else signingConfigs.getByName("debug")
       proguardFiles(
         getDefaultProguardFile("proguard-android-optimize.txt"),
         "proguard-rules.pro",
