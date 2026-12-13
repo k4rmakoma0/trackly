@@ -260,6 +260,42 @@ a {
   transform: scale(1.06);
 }
 
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  height: 40px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-high);
+  gap: 2px;
+}
+
+.lang-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--on-surface-variant);
+  font-family: inherit;
+  font-weight: 700;
+  font-size: 0.78rem;
+  letter-spacing: 0.03em;
+  height: 34px;
+  min-width: 34px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: background-color 180ms var(--ease), color 180ms var(--ease), transform 220ms var(--spring);
+}
+
+.lang-btn:hover {
+  color: var(--on-surface);
+}
+
+.lang-btn.is-active {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
 .icon-btn:active {
   transform: scale(0.95);
 }
@@ -1052,6 +1088,16 @@ a {
   .nav-links,
   .qr-card {
     display: none;
+  }
+
+  .nav-actions .btn-sm span {
+    display: none;
+  }
+
+  .nav-actions .btn-sm {
+    width: 40px;
+    height: 40px;
+    padding: 0;
   }
 
   .bento-grid,

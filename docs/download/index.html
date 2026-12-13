@@ -54,7 +54,7 @@
     <section class="dl-card">
       <img src="../assets/favicon.svg" alt="Trackly" width="68" height="68" style="border-radius: 20px;" />
       <span class="pill pill-primary" id="dl-badge">Trackly v1.1.0 • Android</span>
-      <h1>Iniciando descarga…</h1>
+      <h1 id="dl-heading">Iniciando descarga…</h1>
       <p id="dl-status">
         Tu descarga de <code id="dl-filename">trackly_v1.1.0.apk</code> comenzará automáticamente en un instante.
       </p>
@@ -66,20 +66,67 @@
         >
           Descargar trackly_v1.1.0.apk ahora
         </a>
-        <a class="btn btn-tonal btn-sm" href="../">Volver a trackly.alanxlabs.xyz</a>
+        <a id="dl-back" class="btn btn-tonal btn-sm" href="../">Volver a trackly.alanxlabs.xyz</a>
       </div>
     </section>
   </main>
 
   <script>
     (async function () {
+      let lang = "es";
+      try {
+        const param = new URLSearchParams(window.location.search).get("lang");
+        const saved = localStorage.getItem("trackly-lang");
+        if (param === "en" || param === "es") {
+          lang = param;
+        } else if (saved === "en" || saved === "es") {
+          lang = saved;
+        } else if (!(navigator.language || "es").toLowerCase().startsWith("es")) {
+          lang = "en";
+        }
+      } catch (_) {}
+
+      const copy =
+        lang === "en"
+          ? {
+              docTitle: "Downloading Trackly APK…",
+              heading: "Starting download…",
+              starting: (file) =>
+                `Your download of <code id="dl-filename">${file}</code> will begin automatically in a moment.`,
+              button: (file) => `Download ${file} now`,
+              back: "Back to trackly.alanxlabs.xyz",
+              fallbackHint:
+                "If your browser didn't start the download automatically, tap the green button below.",
+            }
+          : {
+              docTitle: "Descargando Trackly APK…",
+              heading: "Iniciando descarga…",
+              starting: (file) =>
+                `Tu descarga de <code id="dl-filename">${file}</code> comenzará automáticamente en un instante.`,
+              button: (file) => `Descargar ${file} ahora`,
+              back: "Volver a trackly.alanxlabs.xyz",
+              fallbackHint:
+                "Si tu navegador no inició la descarga automáticamente, toca el botón verde de abajo.",
+            };
+
+      document.documentElement.lang = lang;
+      document.title = copy.docTitle;
+
       const fallbackUrl =
         "https://github.com/k4rmakoma0/trackly/releases/download/v1.1.0/trackly_v1.1.0.apk";
+      let apkName = "trackly_v1.1.0.apk";
+      const heading = document.getElementById("dl-heading");
       const btn = document.getElementById("dl-btn");
       const badge = document.getElementById("dl-badge");
       const status = document.getElementById("dl-status");
-      const filenameEl = document.getElementById("dl-filename");
+      const back = document.getElementById("dl-back");
       let targetUrl = fallbackUrl;
+
+      heading.textContent = copy.heading;
+      status.innerHTML = copy.starting(apkName);
+      btn.textContent = copy.button(apkName);
+      back.textContent = copy.back;
+      back.href = lang === "en" ? "../?lang=en" : "../";
 
       try {
         const controller = new AbortController();
@@ -99,8 +146,9 @@
             btn.href = targetUrl;
           }
           if (apk && apk.name) {
-            if (filenameEl) filenameEl.textContent = apk.name;
-            btn.textContent = `Descargar ${apk.name} ahora`;
+            apkName = apk.name;
+            status.innerHTML = copy.starting(apkName);
+            btn.textContent = copy.button(apkName);
           }
           if (data.tag_name) {
             const sizeMb = apk && apk.size ? ` • ${(apk.size / 1048576).toFixed(0)} MB` : "";
@@ -111,8 +159,7 @@
 
       window.location.replace(targetUrl);
       setTimeout(() => {
-        status.textContent =
-          "Si tu navegador no inició la descarga automáticamente, toca el botón verde de abajo.";
+        status.textContent = copy.fallbackHint;
       }, 2200);
     })();
   </script>
