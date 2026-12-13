@@ -155,6 +155,25 @@
             Copiar
           </button>
         </div>
+
+        <!-- Quick QR Download Card (ideal for desktop -> phone) -->
+        <div class="qr-card">
+          <img
+            src="assets/qr-download.svg"
+            alt="Código QR para descargar Trackly APK directo en tu Android"
+            width="88"
+            height="88"
+            class="qr-img"
+            loading="lazy"
+          />
+          <div class="qr-copy">
+            <strong>¿Estás en tu computadora?</strong>
+            <p>
+              Escanea con la cámara de tu Android o abre
+              <a href="download/"><code>trackly.alanxlabs.xyz/download</code></a> para bajar el APK al instante.
+            </p>
+          </div>
+        </div>
       </div>
 
       <!-- Interactive Pixel Phone Showcase with REAL screenshots -->
@@ -476,6 +495,20 @@
       Trackly es una interfaz independiente de código abierto construida sobre spotDL. No está afiliada ni respaldada por Spotify ni YouTube.
     </p>
   </footer>
+
+  <!-- Sticky one-tap mobile download pill -->
+  <div class="mobile-download-bar" role="region" aria-label="Descarga rápida">
+    <a
+      class="btn btn-primary"
+      data-apk-link
+      href="https://github.com/k4rmakoma0/trackly/releases/download/v1.0.0/app-release.apk"
+    >
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <path fill="currentColor" d="M12 16 7 11l1.4-1.45 2.6 2.6V4h2v8.15l2.6-2.6L17 11l-5 5Zm-7 4v-5h2v3h10v-3h2v5H5Z"/>
+      </svg>
+      <span>Descargar APK (<span data-release-tag>v1.0.0</span> • <span data-release-size>83 MB</span>)</span>
+    </a>
+  </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 

@@ -482,6 +482,48 @@ a {
   transform: scale(1.04);
 }
 
+/* QR Download Card */
+.qr-card {
+  margin-block-start: 16px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px 12px 12px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-low);
+  border: 1px solid color-mix(in srgb, var(--outline-variant) 50%, transparent);
+  max-width: 540px;
+}
+
+.qr-img {
+  display: block;
+  width: 82px;
+  height: 82px;
+  border-radius: 16px;
+  background: #ffffff;
+  padding: 4px;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+.qr-copy strong {
+  display: block;
+  font-size: 0.94rem;
+  margin-block-end: 3px;
+}
+
+.qr-copy p {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--on-surface-variant);
+  line-height: 1.45;
+}
+
+/* Sticky Mobile Download Bar */
+.mobile-download-bar {
+  display: none;
+}
+
 /* Interactive Phone Showcase */
 .hero-visual {
   position: relative;
@@ -1003,7 +1045,12 @@ a {
 }
 
 @media (max-width: 680px) {
-  .nav-links {
+  body {
+    padding-block-end: 84px;
+  }
+
+  .nav-links,
+  .qr-card {
     display: none;
   }
 
@@ -1018,6 +1065,20 @@ a {
 
   .cta-row .btn {
     flex: 1 1 180px;
+  }
+
+  .mobile-download-bar {
+    position: fixed;
+    inset-block-end: 12px;
+    inset-inline: 16px;
+    z-index: 60;
+    display: flex;
+  }
+
+  .mobile-download-bar .btn {
+    width: 100%;
+    padding: 14px 20px;
+    box-shadow: 0 14px 32px -10px rgba(0, 33, 17, 0.5);
   }
 }
 

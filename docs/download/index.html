@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Descargando Trackly APK…</title>
+  <meta name="robots" content="noindex" />
+  <meta name="theme-color" content="#006D43" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0E1512" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg" />
+  <link rel="stylesheet" href="../styles.css" />
+  <style>
+    .dl-shell {
+      min-height: 100svh;
+      display: grid;
+      place-items: center;
+      padding: 24px 16px;
+    }
+    .dl-card {
+      width: min(480px, 100%);
+      padding: 32px 26px;
+      border-radius: 34px;
+      background: var(--surface-low);
+      border: 1px solid color-mix(in srgb, var(--outline-variant) 50%, transparent);
+      box-shadow: var(--shadow-soft);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 16px;
+    }
+    .dl-card h1 {
+      font-size: 1.75rem;
+    }
+    .dl-card p {
+      margin: 0;
+      color: var(--on-surface-variant);
+      font-size: 0.96rem;
+    }
+    .dl-actions {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 6px;
+    }
+    .dl-actions .btn {
+      width: 100%;
+    }
+  </style>
+</head>
+<body>
+  <main class="dl-shell">
+    <section class="dl-card">
+      <img src="../assets/favicon.svg" alt="Trackly" width="68" height="68" style="border-radius: 20px;" />
+      <span class="pill pill-primary" id="dl-badge">Trackly v1.0.0 • Android</span>
+      <h1>Iniciando descarga…</h1>
+      <p id="dl-status">
+        Tu descarga de <code>app-release.apk</code> comenzará automáticamente en un instante.
+      </p>
+      <div class="dl-actions">
+        <a
+          id="dl-btn"
+          class="btn btn-primary btn-lg"
+          href="https://github.com/k4rmakoma0/trackly/releases/download/v1.0.0/app-release.apk"
+        >
+          Descargar app-release.apk ahora
+        </a>
+        <a class="btn btn-tonal btn-sm" href="../">Volver a trackly.alanxlabs.xyz</a>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (async function () {
+      const fallbackUrl =
+        "https://github.com/k4rmakoma0/trackly/releases/download/v1.0.0/app-release.apk";
+      const btn = document.getElementById("dl-btn");
+      const badge = document.getElementById("dl-badge");
+      const status = document.getElementById("dl-status");
+      let targetUrl = fallbackUrl;
+
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 1600);
+        const res = await fetch(
+          "https://api.github.com/repos/k4rmakoma0/trackly/releases/latest",
+          { headers: { Accept: "application/vnd.github+json" }, signal: controller.signal }
+        );
+        clearTimeout(timer);
+        if (res.ok) {
+          const data = await res.json();
+          const apk = (data.assets || []).find((a) => a.name.endsWith(".apk"));
+          if (apk && apk.browser_download_url) {
+            targetUrl = apk.browser_download_url;
+            btn.href = targetUrl;
+          }
+          if (data.tag_name) {
+            const sizeMb = apk && apk.size ? ` • ${(apk.size / 1048576).toFixed(0)} MB` : "";
+            badge.textContent = `Trackly ${data.tag_name}${sizeMb}`;
+          }
+        }
+      } catch (_) {}
+
+      window.location.replace(targetUrl);
+      setTimeout(() => {
+        status.textContent =
+          "Si tu navegador no inició la descarga automáticamente, toca el botón verde de abajo.";
+      }, 2200);
+    })();
+  </script>
+</body>
+</html>
