@@ -6,6 +6,7 @@ import com.trackly.app.model.AppLanguage
 import com.trackly.app.model.AppThemeMode
 import com.trackly.app.model.AudioFormat
 import com.trackly.app.model.AudioProviderPreset
+import com.trackly.app.model.DuplicatePolicy
 import com.trackly.app.model.SearchMode
 import com.trackly.app.model.TrackItem
 import com.trackly.app.util.SpotifyLinkParser
@@ -68,6 +69,22 @@ val AppLanguage.labelRes: Int
     AppLanguage.SYSTEM -> R.string.lang_system
     AppLanguage.SPANISH -> R.string.lang_spanish
     AppLanguage.ENGLISH -> R.string.lang_english
+  }
+
+@get:StringRes
+val DuplicatePolicy.labelRes: Int
+  get() = when (this) {
+    DuplicatePolicy.SKIP -> R.string.dup_policy_skip
+    DuplicatePolicy.OVERWRITE -> R.string.dup_policy_overwrite
+    DuplicatePolicy.KEEP_BOTH -> R.string.dup_policy_keep
+  }
+
+@get:StringRes
+val DuplicatePolicy.descriptionRes: Int
+  get() = when (this) {
+    DuplicatePolicy.SKIP -> R.string.dup_policy_skip_desc
+    DuplicatePolicy.OVERWRITE -> R.string.dup_policy_overwrite_desc
+    DuplicatePolicy.KEEP_BOTH -> R.string.dup_policy_keep_desc
   }
 
 @get:StringRes

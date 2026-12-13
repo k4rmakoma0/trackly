@@ -16,9 +16,11 @@ import com.trackly.app.model.AudioFormat
 import com.trackly.app.model.CollectionInfo
 import com.trackly.app.model.DownloadStatus
 import com.trackly.app.model.DownloadTask
+import com.trackly.app.model.DuplicatePolicy
 import com.trackly.app.model.TrackItem
 import com.trackly.app.util.AppLocaleHelper
 import com.trackly.app.util.SpotifyLinkParser
+import com.trackly.app.util.TrackDeduplicator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,10 +31,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+
+data class EnqueueResult(
+  val queuedCount: Int = 0,
+  val skippedDuplicatesCount: Int = 0,
+  val skippedActiveCount: Int = 0,
+)
 
 class DownloadQueueManager(
   private val context: Context,
@@ -69,63 +78,163 @@ class DownloadQueueManager(
   private fun strCurrent(@StringRes id: Int, vararg args: Any): String =
     str(AppLocaleHelper.readBootLanguage(context), id, *args)
 
-  fun enqueue(
+  suspend fun findExistingInLibrary(
+    tracks: List<TrackItem>,
+    collection: CollectionInfo? = null,
+  ): Set<String> = withContext(Dispatchers.IO) {
+    if (tracks.isEmpty()) return@withContext emptySet()
+    val settings = settingsRepository.getCurrentSettings()
+    val collectionFolder = if (collection != null && settings.organizeCollectionsInSubfolders) {
+      val primaryArtist = tracks.firstOrNull()?.albumArtist?.ifBlank { tracks.firstOrNull()?.artist }
+      SpotifyLinkParser.buildCollectionSubfolder(
+        collectionType = collection.type,
+        collectionTitle = collection.title,
+        primaryArtist = primaryArtist,
+      )
+    } else {
+      null
+    }
+
+    val libraryIndex = mediaExportManager.scanLibraryIndex(settings, collectionFolder)
+    val completedTasks = _tasks.value.filter { it.status == DownloadStatus.COMPLETED && !it.outputUri.isNullOrBlank() }
+    val uriAliveCache = HashMap<String, Boolean>()
+    val existingCompletedFingerprints = completedTasks.mapNotNull { t ->
+      val uri = t.outputUri ?: return@mapNotNull null
+      val alive = uriAliveCache.getOrPut(uri) { mediaExportManager.uriExists(uri) }
+      if (alive) TrackDeduplicator.fingerprint(t.track) else null
+    }
+
+    val presentKeys = HashSet<String>()
+    for (track in tracks) {
+      val fp = TrackDeduplicator.fingerprint(track)
+      val inHistory = existingCompletedFingerprints.any { it.matches(fp) }
+      val inStorage = !inHistory && libraryIndex.matches(
+        track = track,
+        formatFilter = null,
+        targetSubfolder = collectionFolder,
+      ) != null
+      if (inHistory || inStorage) {
+        presentKeys.add(track.stableKey)
+      }
+    }
+    presentKeys
+  }
+
+  suspend fun enqueue(
     tracks: List<TrackItem>,
     formatOverride: AudioFormat? = null,
     bitrateOverride: AudioBitrate? = null,
     collection: CollectionInfo? = null,
-  ) {
-    if (tracks.isEmpty()) return
-    scope.launch {
-      val settings = settingsRepository.getCurrentSettings()
-      val fmt = formatOverride ?: settings.format
-      val br = bitrateOverride ?: settings.bitrate
+    forceRedownload: Boolean = false,
+  ): EnqueueResult = withContext(Dispatchers.IO) {
+    if (tracks.isEmpty()) return@withContext EnqueueResult()
 
-      val existingActiveKeys = _tasks.value
-        .filter { it.status.isActive }
-        .map { it.track.stableKey }
-        .toSet()
+    val settings = settingsRepository.getCurrentSettings()
+    val fmt = formatOverride ?: settings.format
+    val br = bitrateOverride ?: settings.bitrate
+    val policy = settings.duplicatePolicy
 
-      val batchId = collection?.let { "${it.type}:${it.stableKey}:${System.currentTimeMillis()}" }
-      val collectionFolder = if (collection != null && settings.organizeCollectionsInSubfolders) {
-        val primaryArtist = tracks.firstOrNull()?.albumArtist?.ifBlank { tracks.firstOrNull()?.artist }
-        SpotifyLinkParser.buildCollectionSubfolder(
-          collectionType = collection.type,
-          collectionTitle = collection.title,
-          primaryArtist = primaryArtist,
-        )
+    val batchId = collection?.let { "${it.type}:${it.stableKey}:${System.currentTimeMillis()}" }
+    val collectionFolder = if (collection != null && settings.organizeCollectionsInSubfolders) {
+      val primaryArtist = tracks.firstOrNull()?.albumArtist?.ifBlank { tracks.firstOrNull()?.artist }
+      SpotifyLinkParser.buildCollectionSubfolder(
+        collectionType = collection.type,
+        collectionTitle = collection.title,
+        primaryArtist = primaryArtist,
+      )
+    } else {
+      null
+    }
+
+    // 1. Deduplicate repeats inside the same batch (unless policy is KEEP_BOTH)
+    val (candidateTracks, internalDups) = if (policy == DuplicatePolicy.KEEP_BOTH && !forceRedownload) {
+      tracks to 0
+    } else {
+      val dedup = TrackDeduplicator.deduplicateBatch(tracks)
+      dedup.uniqueTracks to dedup.removedCount
+    }
+
+    // 2. Skip tracks already actively downloading/queued right now
+    val activeFingerprints = _tasks.value
+      .filter { it.status.isActive }
+      .map { TrackDeduplicator.fingerprint(it.track) }
+
+    var skippedActive = 0
+    val notActiveTracks = mutableListOf<TrackItem>()
+    for (track in candidateTracks) {
+      val fp = TrackDeduplicator.fingerprint(track)
+      if (activeFingerprints.any { it.matches(fp) }) {
+        skippedActive++
       } else {
-        null
+        notActiveTracks.add(track)
+      }
+    }
+
+    // 3. When policy == SKIP (and not explicit force re-download), check both confirmed history & real storage
+    var skippedDuplicates = internalDups
+    val tracksToEnqueue = if (policy == DuplicatePolicy.SKIP && !forceRedownload && notActiveTracks.isNotEmpty()) {
+      val libraryIndex = mediaExportManager.scanLibraryIndex(settings, collectionFolder)
+      val formatFilter = formatOverride // Allow downloading same song in a NEW explicitly chosen format (e.g. FLAC)
+      val completedTasks = _tasks.value.filter { it.status == DownloadStatus.COMPLETED && !it.outputUri.isNullOrBlank() }
+      val uriAliveCache = HashMap<String, Boolean>()
+      val confirmedHistory = completedTasks.mapNotNull { t ->
+        if (formatFilter != null && t.format != formatFilter) return@mapNotNull null
+        val uri = t.outputUri ?: return@mapNotNull null
+        val alive = uriAliveCache.getOrPut(uri) { mediaExportManager.uriExists(uri) }
+        if (alive) TrackDeduplicator.fingerprint(t.track) else null
       }
 
-      // Preserve track order in the visual list while keeping track 1 first in FIFO execution
-      val newTasks = tracks
-        .filter { it.stableKey !in existingActiveKeys }
-        .map { track ->
-          DownloadTask(
-            id = UUID.randomUUID().toString(),
-            track = track,
-            format = fmt,
-            bitrate = br,
-            generateLrc = settings.generateLrc,
-            collectionId = batchId,
-            collectionTitle = collection?.title,
-            collectionType = collection?.type,
-            collectionSubfolder = collectionFolder,
-            numberInCollection = collection != null && settings.numberCollectionTracks,
-            status = DownloadStatus.QUEUED,
-            progress = 0,
-            stageMessage = str(settings.language, R.string.stage_queued),
-          )
+      val filtered = mutableListOf<TrackItem>()
+      for (track in notActiveTracks) {
+        val fp = TrackDeduplicator.fingerprint(track)
+        val inHistory = confirmedHistory.any { it.matches(fp) }
+        val inStorage = !inHistory && libraryIndex.matches(
+          track = track,
+          formatFilter = formatFilter,
+          targetSubfolder = collectionFolder,
+        ) != null
+        if (inHistory || inStorage) {
+          skippedDuplicates++
+        } else {
+          filtered.add(track)
         }
+      }
+      filtered
+    } else {
+      notActiveTracks
+    }
 
-      if (newTasks.isEmpty()) return@launch
+    // Preserve track order in the visual list while keeping track 1 first in FIFO execution
+    val newTasks = tracksToEnqueue.map { track ->
+      DownloadTask(
+        id = UUID.randomUUID().toString(),
+        track = track,
+        format = fmt,
+        bitrate = br,
+        generateLrc = settings.generateLrc,
+        collectionId = batchId,
+        collectionTitle = collection?.title,
+        collectionType = collection?.type,
+        collectionSubfolder = collectionFolder,
+        numberInCollection = collection != null && settings.numberCollectionTracks,
+        status = DownloadStatus.QUEUED,
+        progress = 0,
+        stageMessage = str(settings.language, R.string.stage_queued),
+      )
+    }
 
+    if (newTasks.isNotEmpty()) {
       // Prepend newest batch at the top while keeping track 1..N top-to-bottom
       _tasks.update { current -> newTasks + current }
       persistSnapshot()
       startServiceAndSchedule()
     }
+
+    EnqueueResult(
+      queuedCount = newTasks.size,
+      skippedDuplicatesCount = skippedDuplicates,
+      skippedActiveCount = skippedActive,
+    )
   }
 
   fun cancelCollection(collectionId: String) {
@@ -403,6 +512,7 @@ class DownloadQueueManager(
         format = task.format,
         settings = settings,
         collectionSubfolder = task.collectionSubfolder,
+        duplicatePolicy = settings.duplicatePolicy,
       )
 
       updateTask(taskId) {

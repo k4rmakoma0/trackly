@@ -217,6 +217,7 @@ fun TracklyApp(
               onUpdateSkipAlbumArt = viewModel::updateSkipAlbumArt,
               onUpdateOrganizeCollections = viewModel::updateOrganizeCollections,
               onUpdateNumberCollectionTracks = viewModel::updateNumberCollectionTracks,
+              onUpdateDuplicatePolicy = viewModel::updateDuplicatePolicy,
               onUpdateAudioProvider = viewModel::updateAudioProvider,
               onUpdateConcurrentDownloads = viewModel::updateConcurrentDownloads,
               onUpdateOutputSubfolder = viewModel::updateOutputSubfolder,

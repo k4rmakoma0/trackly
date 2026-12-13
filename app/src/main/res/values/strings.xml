@@ -247,4 +247,26 @@
     <string name="notif_finished_with_errors">Queue finished (%1$d failed)</string>
     <string name="notif_completed_body">%1$d song(s) in your library</string>
     <string name="notif_failed_body">%1$d failed, ready to retry</string>
+
+    <!-- Duplicate Detection & Policy -->
+    <string name="settings_duplicates_label">Duplicate songs</string>
+    <string name="dup_policy_skip">Skip</string>
+    <string name="dup_policy_overwrite">Replace</string>
+    <string name="dup_policy_keep">Keep both</string>
+    <string name="dup_policy_skip_desc">Skips songs already in your library to save data and avoid (1) copies.</string>
+    <string name="dup_policy_overwrite_desc">Re-downloads and cleanly replaces existing files without creating (1) copies.</string>
+    <string name="dup_policy_keep_desc">Always downloads again and keeps a new copy alongside existing files.</string>
+    <string name="in_library_badge">In library</string>
+    <string name="collection_in_library_summary">%1$d of %2$d already in your library</string>
+    <string name="snackbar_track_already_in_library">Already in your library: %1$s</string>
+    <string name="snackbar_track_already_active">Already downloading: %1$s</string>
+    <string name="snackbar_all_already_in_library">All %1$d songs are already in your library</string>
+    <plurals name="duplicates_skipped_phrase">
+        <item quantity="one">%1$d duplicate skipped</item>
+        <item quantity="other">%1$d duplicates skipped</item>
+    </plurals>
+    <string name="snackbar_collection_queued_with_skipped">%1$s \"%2$s\": %3$d queued • %4$s (%5$s)</string>
+    <string name="snackbar_collection_all_queued_with_skipped">\"%1$s\": %2$d queued • %3$s (%4$s)</string>
+    <string name="snackbar_tracks_queued_with_skipped">%1$d queued • %2$s (%3$s)</string>
+    <string name="snackbar_selected_queued_with_skipped">%1$d selected queued • %2$s (%3$s)</string>
 </resources>

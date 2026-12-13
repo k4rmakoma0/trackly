@@ -154,6 +154,7 @@ fun SettingsScreenPreview() {
       onUpdateSkipAlbumArt = {},
       onUpdateOrganizeCollections = {},
       onUpdateNumberCollectionTracks = {},
+      onUpdateDuplicatePolicy = {},
       onUpdateAudioProvider = {},
       onUpdateConcurrentDownloads = {},
       onUpdateOutputSubfolder = {},

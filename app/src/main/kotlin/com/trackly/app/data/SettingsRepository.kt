@@ -13,6 +13,7 @@ import com.trackly.app.model.AppThemeMode
 import com.trackly.app.model.AudioBitrate
 import com.trackly.app.model.AudioFormat
 import com.trackly.app.model.AudioProviderPreset
+import com.trackly.app.model.DuplicatePolicy
 import com.trackly.app.model.SpotDlSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -31,6 +32,7 @@ class SettingsRepository(private val context: Context) {
     val SKIP_ALBUM_ART = booleanPreferencesKey("skip_album_art")
     val ORGANIZE_COLLECTIONS = booleanPreferencesKey("organize_collections")
     val NUMBER_COLLECTION_TRACKS = booleanPreferencesKey("number_collection_tracks")
+    val DUPLICATE_POLICY = stringPreferencesKey("duplicate_policy")
     val AUDIO_PROVIDER = stringPreferencesKey("audio_provider")
     val OUTPUT_SUBFOLDER = stringPreferencesKey("output_subfolder")
     val CUSTOM_FOLDER_URI = stringPreferencesKey("custom_folder_uri")
@@ -53,6 +55,7 @@ class SettingsRepository(private val context: Context) {
       skipAlbumArt = prefs[Keys.SKIP_ALBUM_ART] ?: false,
       organizeCollectionsInSubfolders = prefs[Keys.ORGANIZE_COLLECTIONS] ?: true,
       numberCollectionTracks = prefs[Keys.NUMBER_COLLECTION_TRACKS] ?: true,
+      duplicatePolicy = DuplicatePolicy.fromName(prefs[Keys.DUPLICATE_POLICY] ?: DuplicatePolicy.SKIP.name),
       audioProviderPreset = AudioProviderPreset.fromName(
         prefs[Keys.AUDIO_PROVIDER] ?: AudioProviderPreset.YTMUSIC_AND_YT.name,
       ),
@@ -102,6 +105,10 @@ class SettingsRepository(private val context: Context) {
 
   suspend fun updateNumberCollectionTracks(enabled: Boolean) {
     context.tracklyDataStore.edit { it[Keys.NUMBER_COLLECTION_TRACKS] = enabled }
+  }
+
+  suspend fun updateDuplicatePolicy(policy: DuplicatePolicy) {
+    context.tracklyDataStore.edit { it[Keys.DUPLICATE_POLICY] = policy.name }
   }
 
   suspend fun updateAudioProvider(preset: AudioProviderPreset) {

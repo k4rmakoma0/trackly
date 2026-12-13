@@ -69,6 +69,7 @@ import com.trackly.app.model.AppThemeMode
 import com.trackly.app.model.AudioBitrate
 import com.trackly.app.model.AudioFormat
 import com.trackly.app.model.AudioProviderPreset
+import com.trackly.app.model.DuplicatePolicy
 import com.trackly.app.model.EngineState
 import com.trackly.app.model.SpotDlSettings
 import com.trackly.app.ui.components.ExpressiveConnectedToggleRow
@@ -89,6 +90,7 @@ fun SettingsScreen(
   onUpdateSkipAlbumArt: (Boolean) -> Unit,
   onUpdateOrganizeCollections: (Boolean) -> Unit,
   onUpdateNumberCollectionTracks: (Boolean) -> Unit,
+  onUpdateDuplicatePolicy: (DuplicatePolicy) -> Unit,
   onUpdateAudioProvider: (AudioProviderPreset) -> Unit,
   onUpdateConcurrentDownloads: (Int) -> Unit,
   onUpdateOutputSubfolder: (String) -> Unit,
@@ -271,6 +273,23 @@ fun SettingsScreen(
           subtitle = stringResource(R.string.settings_number_subtitle),
           checked = settings.numberCollectionTracks,
           onCheckedChange = onUpdateNumberCollectionTracks,
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        val dupLabels = DuplicatePolicy.entries.associateWith { stringResource(it.labelRes) }
+        Text(
+          text = stringResource(R.string.settings_duplicates_label),
+          style = MaterialTheme.typography.labelLarge,
+        )
+        ExpressiveConnectedToggleRow(
+          options = DuplicatePolicy.entries,
+          selected = settings.duplicatePolicy,
+          labelFor = { dupLabels[it] ?: it.name },
+          onSelect = onUpdateDuplicatePolicy,
+        )
+        Text(
+          text = stringResource(settings.duplicatePolicy.descriptionRes),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
     }

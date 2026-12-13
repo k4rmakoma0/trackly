@@ -12,7 +12,9 @@ import com.trackly.app.model.AudioBitrate
 import com.trackly.app.model.AudioFormat
 import com.trackly.app.model.AudioProviderPreset
 import com.trackly.app.model.CollectionInfo
+import com.trackly.app.model.DownloadStatus
 import com.trackly.app.model.DownloadTask
+import com.trackly.app.model.DuplicatePolicy
 import com.trackly.app.model.EngineState
 import com.trackly.app.model.ResolveResponse
 import com.trackly.app.model.SearchMode
@@ -54,6 +56,7 @@ data class DiscoverUiState(
   val previousSearchResults: ResolveResponse? = null,
   val errorMessage: String? = null,
   val selectedTrackKeys: Set<String> = emptySet(),
+  val libraryTrackKeys: Set<String> = emptySet(),
   val downloadingCollectionKey: String? = null,
   val lastSharedBanner: String? = null,
 )
@@ -92,9 +95,42 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
   val snackbarEvents: SharedFlow<String> = _snackbarEvents.asSharedFlow()
 
   private var searchJob: Job? = null
+  private var lastCompletedCount = -1
+
+  init {
+    viewModelScope.launch {
+      tasks.collect { currentTasks ->
+        val completedCount = currentTasks.count { it.status == DownloadStatus.COMPLETED }
+        if (completedCount != lastCompletedCount) {
+          lastCompletedCount = completedCount
+          refreshLibraryMarkers()
+        }
+      }
+    }
+  }
+
+  private fun refreshLibraryMarkers() {
+    val resolved = _discoverState.value.resolved ?: return
+    if (resolved.tracks.isEmpty()) return
+    viewModelScope.launch {
+      val present = queueManager.findExistingInLibrary(resolved.tracks, resolved.collection)
+      _discoverState.update { state ->
+        if (state.resolved === resolved) {
+          state.copy(libraryTrackKeys = present)
+        } else {
+          state
+        }
+      }
+    }
+  }
 
   private fun str(@StringRes id: Int, vararg args: Any): String =
     AppLocaleHelper.localizedContext(app, settings.value.language).getString(id, *args)
+
+  private fun dupSkippedPhrase(count: Int): String =
+    AppLocaleHelper.localizedContext(app, settings.value.language)
+      .resources
+      .getQuantityString(R.plurals.duplicates_skipped_phrase, count, count)
 
   fun selectTab(tab: TracklyTab) {
     _selectedTab.value = tab
@@ -185,11 +221,17 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
         val currentSettings = settingsRepo.getCurrentSettings()
         val result = engine.resolveQuery(cleaned, currentSettings, searchMode = activeMode)
         val hasItems = result.tracks.isNotEmpty() || result.collections.isNotEmpty()
+        val inLibrary = if (result.tracks.isNotEmpty()) {
+          queueManager.findExistingInLibrary(result.tracks, result.collection)
+        } else {
+          emptySet()
+        }
         _discoverState.update {
           it.copy(
             isLoading = false,
             loadingLabel = null,
             resolved = result,
+            libraryTrackKeys = inLibrary,
             errorMessage = if (!hasItems) {
               str(R.string.error_no_results, cleaned)
             } else {
@@ -231,11 +273,17 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
       try {
         val currentSettings = settingsRepo.getCurrentSettings()
         val result = engine.resolveCollection(collection, currentSettings)
+        val inLibrary = if (result.tracks.isNotEmpty()) {
+          queueManager.findExistingInLibrary(result.tracks, result.collection ?: collection)
+        } else {
+          emptySet()
+        }
         _discoverState.update {
           it.copy(
             isLoading = false,
             loadingLabel = null,
             resolved = result,
+            libraryTrackKeys = inLibrary,
             previousSearchResults = previousList ?: it.previousSearchResults,
             errorMessage = if (result.tracks.isEmpty()) {
               str(R.string.error_collection_empty)
@@ -268,7 +316,7 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
         if (result.tracks.isEmpty()) {
           _snackbarEvents.tryEmit(str(R.string.snackbar_collection_no_tracks, collection.title))
         } else {
-          queueManager.enqueue(
+          val enq = queueManager.enqueue(
             tracks = result.tracks,
             formatOverride = formatOverride,
             collection = result.collection ?: collection,
@@ -279,9 +327,24 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
           } else {
             str(R.string.kind_playlist_cap)
           }
-          _snackbarEvents.tryEmit(
-            str(R.string.snackbar_collection_queued, kindLabel, collection.title, result.tracks.size, fmtLabel),
-          )
+          val msg = when {
+            enq.queuedCount == 0 && enq.skippedDuplicatesCount > 0 ->
+              str(R.string.snackbar_all_already_in_library, result.tracks.size)
+            enq.queuedCount == 0 ->
+              str(R.string.snackbar_track_already_active, collection.title)
+            enq.skippedDuplicatesCount > 0 ->
+              str(
+                R.string.snackbar_collection_queued_with_skipped,
+                kindLabel,
+                collection.title,
+                enq.queuedCount,
+                dupSkippedPhrase(enq.skippedDuplicatesCount),
+                fmtLabel,
+              )
+            else ->
+              str(R.string.snackbar_collection_queued, kindLabel, collection.title, enq.queuedCount, fmtLabel)
+          }
+          _snackbarEvents.tryEmit(msg)
         }
       } catch (t: Throwable) {
         val msg = t.message?.lineSequence()?.lastOrNull { it.isNotBlank() }
@@ -324,33 +387,62 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
 
   fun downloadTrack(track: TrackItem, formatOverride: AudioFormat? = null) {
     val activeCollection = _discoverState.value.resolved?.collection
-    queueManager.enqueue(
-      tracks = listOf(track),
-      formatOverride = formatOverride,
-      collection = activeCollection,
-    )
-    val fmtLabel = (formatOverride ?: settings.value.format).label
-    _snackbarEvents.tryEmit(str(R.string.snackbar_track_queued, track.name, fmtLabel))
+    viewModelScope.launch {
+      val enq = queueManager.enqueue(
+        tracks = listOf(track),
+        formatOverride = formatOverride,
+        collection = activeCollection,
+      )
+      val fmtLabel = (formatOverride ?: settings.value.format).label
+      val msg = when {
+        enq.queuedCount > 0 -> str(R.string.snackbar_track_queued, track.name, fmtLabel)
+        enq.skippedActiveCount > 0 -> str(R.string.snackbar_track_already_active, track.name)
+        else -> str(R.string.snackbar_track_already_in_library, track.name)
+      }
+      _snackbarEvents.tryEmit(msg)
+    }
   }
 
   fun downloadAllResolved(formatOverride: AudioFormat? = null) {
     val resolved = _discoverState.value.resolved ?: return
     val tracks = resolved.tracks
     if (tracks.isEmpty()) return
-    queueManager.enqueue(
-      tracks = tracks,
-      formatOverride = formatOverride,
-      collection = resolved.collection,
-    )
-    val fmtLabel = (formatOverride ?: settings.value.format).label
-    val colTitle = resolved.collection?.title
-    val msg = if (!colTitle.isNullOrBlank()) {
-      str(R.string.snackbar_collection_all_queued, colTitle, tracks.size, fmtLabel)
-    } else {
-      str(R.string.snackbar_tracks_queued, tracks.size, fmtLabel)
+    viewModelScope.launch {
+      val enq = queueManager.enqueue(
+        tracks = tracks,
+        formatOverride = formatOverride,
+        collection = resolved.collection,
+      )
+      val fmtLabel = (formatOverride ?: settings.value.format).label
+      val colTitle = resolved.collection?.title
+      val msg = when {
+        enq.queuedCount == 0 && enq.skippedDuplicatesCount > 0 ->
+          str(R.string.snackbar_all_already_in_library, tracks.size)
+        enq.queuedCount == 0 ->
+          str(R.string.snackbar_track_already_active, colTitle ?: tracks.first().name)
+        enq.skippedDuplicatesCount > 0 && !colTitle.isNullOrBlank() ->
+          str(
+            R.string.snackbar_collection_all_queued_with_skipped,
+            colTitle,
+            enq.queuedCount,
+            dupSkippedPhrase(enq.skippedDuplicatesCount),
+            fmtLabel,
+          )
+        enq.skippedDuplicatesCount > 0 ->
+          str(
+            R.string.snackbar_tracks_queued_with_skipped,
+            enq.queuedCount,
+            dupSkippedPhrase(enq.skippedDuplicatesCount),
+            fmtLabel,
+          )
+        !colTitle.isNullOrBlank() ->
+          str(R.string.snackbar_collection_all_queued, colTitle, enq.queuedCount, fmtLabel)
+        else ->
+          str(R.string.snackbar_tracks_queued, enq.queuedCount, fmtLabel)
+      }
+      _snackbarEvents.tryEmit(msg)
+      _discoverState.update { it.copy(selectedTrackKeys = emptySet()) }
     }
-    _snackbarEvents.tryEmit(msg)
-    _discoverState.update { it.copy(selectedTrackKeys = emptySet()) }
   }
 
   fun downloadSelectedTracks(formatOverride: AudioFormat? = null) {
@@ -358,14 +450,31 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
     val resolved = state.resolved ?: return
     val tracks = resolved.tracks.filter { it.stableKey in state.selectedTrackKeys }
     if (tracks.isEmpty()) return
-    queueManager.enqueue(
-      tracks = tracks,
-      formatOverride = formatOverride,
-      collection = resolved.collection,
-    )
-    val fmtLabel = (formatOverride ?: settings.value.format).label
-    _snackbarEvents.tryEmit(str(R.string.snackbar_selected_queued, tracks.size, fmtLabel))
-    _discoverState.update { it.copy(selectedTrackKeys = emptySet()) }
+    viewModelScope.launch {
+      val enq = queueManager.enqueue(
+        tracks = tracks,
+        formatOverride = formatOverride,
+        collection = resolved.collection,
+      )
+      val fmtLabel = (formatOverride ?: settings.value.format).label
+      val msg = when {
+        enq.queuedCount == 0 && enq.skippedDuplicatesCount > 0 ->
+          str(R.string.snackbar_all_already_in_library, tracks.size)
+        enq.queuedCount == 0 ->
+          str(R.string.snackbar_track_already_active, tracks.first().name)
+        enq.skippedDuplicatesCount > 0 ->
+          str(
+            R.string.snackbar_selected_queued_with_skipped,
+            enq.queuedCount,
+            dupSkippedPhrase(enq.skippedDuplicatesCount),
+            fmtLabel,
+          )
+        else ->
+          str(R.string.snackbar_selected_queued, enq.queuedCount, fmtLabel)
+      }
+      _snackbarEvents.tryEmit(msg)
+      _discoverState.update { it.copy(selectedTrackKeys = emptySet()) }
+    }
   }
 
   fun cancelTask(taskId: String) = queueManager.cancelTask(taskId)
@@ -437,6 +546,10 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
 
   fun updateNumberCollectionTracks(enabled: Boolean) {
     viewModelScope.launch { settingsRepo.updateNumberCollectionTracks(enabled) }
+  }
+
+  fun updateDuplicatePolicy(policy: DuplicatePolicy) {
+    viewModelScope.launch { settingsRepo.updateDuplicatePolicy(policy) }
   }
 
   fun updateAudioProvider(preset: AudioProviderPreset) {

@@ -307,12 +307,14 @@ fun DiscoverScreen(
             } else {
               settings.outputDisplayLabel
             }
+            val inLibraryCount = resolved.tracks.count { it.stableKey in state.libraryTrackKeys }
             CollectionHeroCard(
               collection = collection,
               folderPreview = folderPreview,
               selectedFormat = settings.format,
               selectedCount = state.selectedTrackKeys.size,
               totalCount = resolved.tracks.size,
+              inLibraryCount = inLibraryCount,
               onDownloadAll = { onDownloadAll(null) },
               onDownloadAllWithFormat = { fmt -> onDownloadAll(fmt) },
               onToggleSelectAll = onSelectAllTracks,
@@ -320,11 +322,13 @@ fun DiscoverScreen(
           }
         } else if (resolved.tracks.size == 1) {
           item(key = "single_spotlight") {
+            val firstTrack = resolved.tracks.first()
             SingleTrackSpotlightCard(
-              track = resolved.tracks.first(),
-              task = taskByKey[resolved.tracks.first().stableKey],
+              track = firstTrack,
+              task = taskByKey[firstTrack.stableKey],
+              isInLibrary = firstTrack.stableKey in state.libraryTrackKeys,
               selectedFormat = settings.format,
-              onDownload = { fmt -> onDownloadTrack(resolved.tracks.first(), fmt) },
+              onDownload = { fmt -> onDownloadTrack(firstTrack, fmt) },
             )
           }
         } else {
@@ -378,9 +382,11 @@ fun DiscoverScreen(
           ) { track ->
             val isSelected = track.stableKey in state.selectedTrackKeys
             val selectionMode = state.selectedTrackKeys.isNotEmpty()
+            val isInLibrary = track.stableKey in state.libraryTrackKeys
             TrackResultCard(
               track = track,
               task = taskByKey[track.stableKey],
+              isInLibrary = isInLibrary,
               showTrackNumber = resolved.collection != null,
               isSelected = isSelected,
               selectionMode = selectionMode,
@@ -874,6 +880,7 @@ private fun CollectionHeroCard(
   selectedFormat: AudioFormat,
   selectedCount: Int,
   totalCount: Int,
+  inLibraryCount: Int,
   onDownloadAll: () -> Unit,
   onDownloadAllWithFormat: (AudioFormat) -> Unit,
   onToggleSelectAll: () -> Unit,
@@ -954,6 +961,26 @@ private fun CollectionHeroCard(
         )
       }
 
+      if (inLibraryCount > 0) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.CheckCircle,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(16.dp),
+          )
+          Text(
+            text = stringResource(R.string.collection_in_library_summary, inLibraryCount, totalCount),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+          )
+        }
+      }
+
       val resolvedNote = if (collection.isTruncated) {
         stringResource(R.string.collection_spotify_limit_note)
       } else {
@@ -1021,6 +1048,7 @@ private fun CollectionHeroCard(
 private fun SingleTrackSpotlightCard(
   track: TrackItem,
   task: DownloadTask?,
+  isInLibrary: Boolean,
   selectedFormat: AudioFormat,
   onDownload: (AudioFormat?) -> Unit,
 ) {
@@ -1091,7 +1119,7 @@ private fun SingleTrackSpotlightCard(
         }
       } else {
         ExpressiveFormatSplitButton(
-          primaryLabel = if (task?.status == DownloadStatus.COMPLETED) {
+          primaryLabel = if (isInLibrary || task?.status == DownloadStatus.COMPLETED) {
             stringResource(R.string.download_again_format, selectedFormat.label)
           } else {
             stringResource(R.string.download_in_format, selectedFormat.label)
@@ -1110,6 +1138,7 @@ private fun SingleTrackSpotlightCard(
 private fun TrackResultCard(
   track: TrackItem,
   task: DownloadTask?,
+  isInLibrary: Boolean,
   showTrackNumber: Boolean,
   isSelected: Boolean,
   selectionMode: Boolean,
@@ -1205,14 +1234,29 @@ private fun TrackResultCard(
           }
           if (track.duration > 0) add(SpotifyLinkParser.formatDuration(track.duration))
         }.joinToString(" • ")
-        if (detail.isNotBlank()) {
-          Text(
-            text = detail,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
+        if (detail.isNotBlank() || isInLibrary) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            if (detail.isNotBlank()) {
+              Text(
+                text = detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+              )
+            }
+            if (isInLibrary) {
+              ExpressivePillBadge(
+                text = stringResource(R.string.in_library_badge),
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+              )
+            }
+          }
         }
       }
 
@@ -1234,7 +1278,7 @@ private fun TrackResultCard(
             )
           }
         }
-        task?.status == DownloadStatus.COMPLETED -> {
+        isInLibrary || task?.status == DownloadStatus.COMPLETED -> {
           FilledTonalIconButton(
             onClick = onDownload,
             shape = CircleShape,

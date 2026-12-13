@@ -247,4 +247,26 @@
     <string name="notif_finished_with_errors">Cola finalizada (%1$d con error)</string>
     <string name="notif_completed_body">%1$d canción(es) en tu biblioteca</string>
     <string name="notif_failed_body">%1$d fallida(s) listas para reintentar</string>
+
+    <!-- Duplicate Detection & Policy -->
+    <string name="settings_duplicates_label">Canciones duplicadas</string>
+    <string name="dup_policy_skip">Omitir</string>
+    <string name="dup_policy_overwrite">Reemplazar</string>
+    <string name="dup_policy_keep">Mantener</string>
+    <string name="dup_policy_skip_desc">Omite canciones que ya están en tu biblioteca para ahorrar datos y evitar copias (1).</string>
+    <string name="dup_policy_overwrite_desc">Vuelve a descargar y reemplaza el archivo existente sin crear copias (1).</string>
+    <string name="dup_policy_keep_desc">Descarga siempre de nuevo y conserva una copia adicional.</string>
+    <string name="in_library_badge">En biblioteca</string>
+    <string name="collection_in_library_summary">%1$d de %2$d ya están en tu biblioteca</string>
+    <string name="snackbar_track_already_in_library">Ya está en tu biblioteca: %1$s</string>
+    <string name="snackbar_track_already_active">Ya se está descargando: %1$s</string>
+    <string name="snackbar_all_already_in_library">Las %1$d canciones ya están en tu biblioteca</string>
+    <plurals name="duplicates_skipped_phrase">
+        <item quantity="one">%1$d duplicada omitida</item>
+        <item quantity="other">%1$d duplicadas omitidas</item>
+    </plurals>
+    <string name="snackbar_collection_queued_with_skipped">%1$s \"%2$s\": %3$d en cola • %4$s (%5$s)</string>
+    <string name="snackbar_collection_all_queued_with_skipped">\"%1$s\": %2$d en cola • %3$s (%4$s)</string>
+    <string name="snackbar_tracks_queued_with_skipped">%1$d en cola • %2$s (%3$s)</string>
+    <string name="snackbar_selected_queued_with_skipped">%1$d seleccionadas en cola • %2$s (%3$s)</string>
 </resources>

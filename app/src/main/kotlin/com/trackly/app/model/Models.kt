@@ -85,6 +85,19 @@ enum class AppLanguage(val tag: String) {
 }
 
 @Serializable
+enum class DuplicatePolicy {
+  SKIP,
+  OVERWRITE,
+  KEEP_BOTH,
+  ;
+
+  companion object {
+    fun fromName(name: String): DuplicatePolicy =
+      entries.firstOrNull { it.name == name } ?: SKIP
+  }
+}
+
+@Serializable
 enum class SearchMode(val apiValue: String, val label: String) {
   SONGS("songs", "Canciones"),
   ALBUMS("albums", "Álbumes"),
@@ -99,6 +112,7 @@ data class SpotDlSettings(
   val skipAlbumArt: Boolean = false,
   val organizeCollectionsInSubfolders: Boolean = true,
   val numberCollectionTracks: Boolean = true,
+  val duplicatePolicy: DuplicatePolicy = DuplicatePolicy.SKIP,
   val audioProviderPreset: AudioProviderPreset = AudioProviderPreset.YTMUSIC_AND_YT,
   val outputSubfolder: String = "Trackly",
   val customFolderUri: String? = null,
