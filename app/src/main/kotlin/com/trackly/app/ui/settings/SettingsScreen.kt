@@ -58,10 +58,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
+import com.trackly.app.R
+import com.trackly.app.model.AppLanguage
 import com.trackly.app.model.AppThemeMode
 import com.trackly.app.model.AudioBitrate
 import com.trackly.app.model.AudioFormat
@@ -71,6 +74,8 @@ import com.trackly.app.model.SpotDlSettings
 import com.trackly.app.ui.components.ExpressiveConnectedToggleRow
 import com.trackly.app.ui.components.ExpressivePillBadge
 import com.trackly.app.ui.components.ExpressivePolygonBadge
+import com.trackly.app.ui.descriptionRes
+import com.trackly.app.ui.labelRes
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -91,10 +96,12 @@ fun SettingsScreen(
   onUpdateSpotifyCredentials: (Boolean, String, String) -> Unit,
   onUpdateDynamicColor: (Boolean) -> Unit,
   onUpdateThemeMode: (AppThemeMode) -> Unit,
+  onUpdateLanguage: (AppLanguage) -> Unit,
   onReinitializeEngine: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
+  val selectedFolderFallback = stringResource(R.string.selected_folder_fallback)
   var showSubfolderDialog by remember { mutableStateOf(false) }
   var showSpotifyCredsDialog by remember { mutableStateOf(false) }
 
@@ -106,7 +113,7 @@ fun SettingsScreen(
       runCatching { context.contentResolver.takePersistableUriPermission(treeUri, takeFlags) }
       val label = DocumentFile.fromTreeUri(context, treeUri)?.name
         ?: treeUri.lastPathSegment
-        ?: "Carpeta elegida"
+        ?: selectedFolderFallback
       onUpdateCustomFolder(treeUri.toString(), label)
     }
   }
@@ -122,11 +129,11 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(4.dp),
       ) {
         Text(
-          text = "Ajustes de spotDL",
+          text = stringResource(R.string.settings_title),
           style = MaterialTheme.typography.headlineMedium,
         )
         Text(
-          text = "Personaliza formato de audio, letras sincronizadas, carpeta y motor embebido",
+          text = stringResource(R.string.settings_subtitle),
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -145,11 +152,11 @@ fun SettingsScreen(
     item(key = "audio_format_card") {
       SettingsSectionCard(
         icon = Icons.Rounded.GraphicEq,
-        title = "Formato y calidad de audio",
-        subtitle = "${settings.format.label} — ${settings.format.description}",
+        title = stringResource(R.string.settings_audio_title),
+        subtitle = "${settings.format.label} — ${stringResource(settings.format.descriptionRes)}",
       ) {
         Text(
-          text = "Formato de salida",
+          text = stringResource(R.string.settings_output_format),
           style = MaterialTheme.typography.labelLarge,
         )
         ExpressiveConnectedToggleRow(
@@ -168,9 +175,9 @@ fun SettingsScreen(
         Spacer(Modifier.size(4.dp))
         Text(
           text = if (settings.format == AudioFormat.FLAC || settings.format == AudioFormat.WAV) {
-            "Tasa de bits (sin pérdida usa calidad original)"
+            stringResource(R.string.settings_bitrate_lossless)
           } else {
-            "Tasa de bits (bitrate)"
+            stringResource(R.string.settings_bitrate)
           },
           style = MaterialTheme.typography.labelLarge,
         )
@@ -187,19 +194,19 @@ fun SettingsScreen(
     item(key = "metadata_card") {
       SettingsSectionCard(
         icon = Icons.Rounded.Lyrics,
-        title = "Letras y metadatos",
-        subtitle = "Etiquetas ID3, carátula HD y archivos .lrc",
+        title = stringResource(R.string.settings_metadata_title),
+        subtitle = stringResource(R.string.settings_metadata_subtitle),
       ) {
         SettingsSwitchRow(
-          title = "Generar letras sincronizadas (.lrc)",
-          subtitle = "Guarda un archivo .lrc sincronizado para reproductores compatibles",
+          title = stringResource(R.string.settings_lrc_title),
+          subtitle = stringResource(R.string.settings_lrc_subtitle),
           checked = settings.generateLrc,
           onCheckedChange = onUpdateGenerateLrc,
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         SettingsSwitchRow(
-          title = "Incrustar carátula del álbum",
-          subtitle = "Añade la portada en alta resolución dentro del archivo de audio",
+          title = stringResource(R.string.settings_art_title),
+          subtitle = stringResource(R.string.settings_art_subtitle),
           checked = !settings.skipAlbumArt,
           onCheckedChange = { embed -> onUpdateSkipAlbumArt(!embed) },
         )
@@ -210,14 +217,14 @@ fun SettingsScreen(
     item(key = "folder_card") {
       SettingsSectionCard(
         icon = Icons.Rounded.Folder,
-        title = "Carpeta de salida",
+        title = stringResource(R.string.settings_folder_title),
         subtitle = settings.outputDisplayLabel,
       ) {
         Text(
           text = if (settings.customFolderUri != null) {
-            "Guardando en tu carpeta personalizada con permiso de Android."
+            stringResource(R.string.settings_folder_custom_desc)
           } else {
-            "Guardando directo en la biblioteca pública del teléfono (visible automáticamente en todos los reproductores)."
+            stringResource(R.string.settings_folder_mediastore_desc)
           },
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -236,7 +243,7 @@ fun SettingsScreen(
               modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(6.dp))
-            Text("Elegir carpeta")
+            Text(stringResource(R.string.settings_choose_folder))
           }
           OutlinedButton(
             onClick = { showSubfolderDialog = true },
@@ -248,20 +255,20 @@ fun SettingsScreen(
               modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(6.dp))
-            Text("Subcarpeta")
+            Text(stringResource(R.string.settings_subfolder))
           }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         SettingsSwitchRow(
-          title = "Subcarpeta por álbum o playlist",
-          subtitle = "Organiza descargas completas dentro de su propia carpeta",
+          title = stringResource(R.string.settings_organize_title),
+          subtitle = stringResource(R.string.settings_organize_subtitle),
           checked = settings.organizeCollectionsInSubfolders,
           onCheckedChange = onUpdateOrganizeCollections,
         )
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         SettingsSwitchRow(
-          title = "Numerar pistas (01, 02…)",
-          subtitle = "Conserva el orden original de álbumes y playlists en el nombre del archivo",
+          title = stringResource(R.string.settings_number_title),
+          subtitle = stringResource(R.string.settings_number_subtitle),
           checked = settings.numberCollectionTracks,
           onCheckedChange = onUpdateNumberCollectionTracks,
         )
@@ -270,19 +277,20 @@ fun SettingsScreen(
 
     // 5. Audio Providers & Concurrency Card
     item(key = "providers_card") {
+      val providerLabels = AudioProviderPreset.entries.associateWith { stringResource(it.labelRes) }
       SettingsSectionCard(
         icon = Icons.Rounded.Speed,
-        title = "Fuentes de audio y velocidad",
-        subtitle = "Proveedores de spotDL y descargas paralelas",
+        title = stringResource(R.string.settings_providers_title),
+        subtitle = stringResource(R.string.settings_providers_subtitle),
       ) {
         Text(
-          text = "Proveedor de descarga",
+          text = stringResource(R.string.settings_provider_label),
           style = MaterialTheme.typography.labelLarge,
         )
         ExpressiveConnectedToggleRow(
           options = AudioProviderPreset.entries,
           selected = settings.audioProviderPreset,
-          labelFor = { it.label },
+          labelFor = { providerLabels[it] ?: it.label },
           onSelect = onUpdateAudioProvider,
         )
 
@@ -293,10 +301,10 @@ fun SettingsScreen(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Text(
-            text = "Descargas simultáneas",
+            text = stringResource(R.string.settings_concurrent_label),
             style = MaterialTheme.typography.labelLarge,
           )
-          ExpressivePillBadge(text = "${settings.concurrentDownloads} hilo(s)")
+          ExpressivePillBadge(text = stringResource(R.string.settings_threads_badge, settings.concurrentDownloads))
         }
         Slider(
           value = settings.concurrentDownloads.toFloat(),
@@ -311,15 +319,15 @@ fun SettingsScreen(
     item(key = "spotify_api_card") {
       SettingsSectionCard(
         icon = Icons.Rounded.Key,
-        title = "API de Spotify (opcional)",
+        title = stringResource(R.string.settings_spotify_title),
         subtitle = if (settings.useOfficialSpotifyApi && settings.spotifyClientId.isNotBlank()) {
-          "Usando tus credenciales oficiales de Spotify"
+          stringResource(R.string.settings_spotify_official_sub)
         } else {
-          "Modo automático sin credenciales (recomendado)"
+          stringResource(R.string.settings_spotify_free_sub)
         },
       ) {
         Text(
-          text = "Trackly funciona sin configurar llaves gracias a SpotipyFree y resolución pública. Si descargas playlists enormes, puedes usar tu propio Client ID y Secret.",
+          text = stringResource(R.string.settings_spotify_desc),
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -332,36 +340,49 @@ fun SettingsScreen(
             modifier = Modifier.size(18.dp),
           )
           Spacer(Modifier.width(6.dp))
-          Text("Configurar credenciales")
+          Text(stringResource(R.string.settings_spotify_configure))
         }
       }
     }
 
-    // 7. Appearance (Material 3 Expressive) Card
+    // 7. Appearance (Material 3 Expressive) & Language Card
     item(key = "appearance_card") {
+      val themeLabels = AppThemeMode.entries.associateWith { stringResource(it.labelRes) }
+      val languageLabels = AppLanguage.entries.associateWith { stringResource(it.labelRes) }
       SettingsSectionCard(
         icon = Icons.Rounded.Palette,
-        title = "Apariencia Material 3 Expressive",
-        subtitle = "Tema adaptativo y colores dinámicos",
+        title = stringResource(R.string.settings_appearance_title),
+        subtitle = stringResource(R.string.settings_appearance_subtitle),
       ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
           SettingsSwitchRow(
-            title = "Color dinámico (Material You)",
-            subtitle = "Adapta la paleta de Trackly al fondo de pantalla de tu teléfono",
+            title = stringResource(R.string.settings_dynamic_color_title),
+            subtitle = stringResource(R.string.settings_dynamic_color_subtitle),
             checked = settings.dynamicColor,
             onCheckedChange = onUpdateDynamicColor,
           )
           HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         }
         Text(
-          text = "Tema",
+          text = stringResource(R.string.settings_theme_label),
           style = MaterialTheme.typography.labelLarge,
         )
         ExpressiveConnectedToggleRow(
           options = AppThemeMode.entries,
           selected = settings.themeMode,
-          labelFor = { it.label },
+          labelFor = { themeLabels[it] ?: it.label },
           onSelect = onUpdateThemeMode,
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        Text(
+          text = stringResource(R.string.settings_language_label),
+          style = MaterialTheme.typography.labelLarge,
+        )
+        ExpressiveConnectedToggleRow(
+          options = AppLanguage.entries,
+          selected = settings.language,
+          labelFor = { languageLabels[it] ?: it.name },
+          onSelect = onUpdateLanguage,
         )
       }
     }
@@ -436,14 +457,14 @@ private fun EngineHealthCard(
           }
           Column {
             Text(
-              text = "Motor spotDL embebido",
+              text = stringResource(R.string.engine_card_title),
               style = MaterialTheme.typography.titleMedium,
               fontWeight = FontWeight.Bold,
             )
             Text(
               text = when (engineState) {
-                is EngineState.Initializing -> "Inicializando runtime en el dispositivo…"
-                is EngineState.Ready -> "100% local en tu Android • sin PC ni Termux"
+                is EngineState.Initializing -> stringResource(R.string.engine_card_initializing)
+                is EngineState.Ready -> stringResource(R.string.engine_card_ready)
                 is EngineState.Error -> engineState.message
               },
               style = MaterialTheme.typography.bodySmall,
@@ -452,7 +473,7 @@ private fun EngineHealthCard(
           }
         }
         IconButton(onClick = onReinitialize) {
-          Icon(Icons.Rounded.Refresh, contentDescription = "Recargar motor")
+          Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.engine_reload_cd))
         }
       }
 
@@ -587,18 +608,18 @@ private fun SubfolderDialog(
   var subfolder by remember { mutableStateOf(initialSubfolder) }
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Subcarpeta dentro de Music/") },
+    title = { Text(stringResource(R.string.dialog_subfolder_title)) },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-          text = "Las descargas se guardarán en Music/${subfolder.ifBlank { "Trackly" }}",
+          text = stringResource(R.string.dialog_subfolder_desc, subfolder.ifBlank { "Trackly" }),
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         OutlinedTextField(
           value = subfolder,
           onValueChange = { subfolder = it },
-          label = { Text("Nombre de subcarpeta") },
+          label = { Text(stringResource(R.string.dialog_subfolder_label)) },
           singleLine = true,
           modifier = Modifier.fillMaxWidth(),
         )
@@ -606,12 +627,12 @@ private fun SubfolderDialog(
     },
     confirmButton = {
       Button(onClick = { onSave(subfolder) }) {
-        Text("Guardar")
+        Text(stringResource(R.string.action_save))
       }
     },
     dismissButton = {
       TextButton(onClick = onDismiss) {
-        Text("Cancelar")
+        Text(stringResource(R.string.action_cancel))
       }
     },
   )
@@ -631,19 +652,19 @@ private fun SpotifyCredentialsDialog(
 
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Credenciales Spotify Web API") },
+    title = { Text(stringResource(R.string.dialog_spotify_title)) },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsSwitchRow(
-          title = "Usar API oficial",
-          subtitle = "Desactívalo para usar modo automático sin llaves",
+          title = stringResource(R.string.dialog_spotify_use_official),
+          subtitle = stringResource(R.string.dialog_spotify_use_official_sub),
           checked = useOfficial,
           onCheckedChange = { useOfficial = it },
         )
         OutlinedTextField(
           value = clientId,
           onValueChange = { clientId = it },
-          label = { Text("Client ID") },
+          label = { Text(stringResource(R.string.dialog_client_id)) },
           singleLine = true,
           enabled = useOfficial,
           modifier = Modifier.fillMaxWidth(),
@@ -651,7 +672,7 @@ private fun SpotifyCredentialsDialog(
         OutlinedTextField(
           value = clientSecret,
           onValueChange = { clientSecret = it },
-          label = { Text("Client Secret") },
+          label = { Text(stringResource(R.string.dialog_client_secret)) },
           singleLine = true,
           enabled = useOfficial,
           visualTransformation = PasswordVisualTransformation(),
@@ -661,12 +682,12 @@ private fun SpotifyCredentialsDialog(
     },
     confirmButton = {
       Button(onClick = { onSave(useOfficial, clientId, clientSecret) }) {
-        Text("Aplicar")
+        Text(stringResource(R.string.action_apply))
       }
     },
     dismissButton = {
       TextButton(onClick = onDismiss) {
-        Text("Cancelar")
+        Text(stringResource(R.string.action_cancel))
       }
     },
   )

@@ -1,7 +1,250 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Trackly</string>
-    <string name="share_action_label">Descargar con Trackly</string>
-    <string name="notif_channel_downloads_name">Descargas de música</string>
-    <string name="notif_channel_downloads_desc">Progreso y estado de descargas de spotDL en segundo plano</string>
+    <string name="share_action_label">Download with Trackly</string>
+    <string name="notif_channel_downloads_name">Music downloads</string>
+    <string name="notif_channel_downloads_desc">Background progress and status for spotDL downloads</string>
+
+    <!-- Navigation Tabs -->
+    <string name="tab_discover">Discover</string>
+    <string name="tab_downloads">Downloads</string>
+    <string name="tab_settings">Settings</string>
+
+    <!-- Search Modes -->
+    <string name="search_mode_songs">Songs</string>
+    <string name="search_mode_albums">Albums</string>
+    <string name="search_mode_playlists">Playlists</string>
+
+    <!-- Download Filters -->
+    <string name="filter_all">All</string>
+    <string name="filter_active">Active</string>
+    <string name="filter_completed">Done</string>
+    <string name="filter_failed">Failed</string>
+
+    <!-- Audio Formats -->
+    <string name="format_desc_mp3">Universal compatibility</string>
+    <string name="format_desc_flac">Lossless (Hi-Res)</string>
+    <string name="format_desc_opus">High efficiency</string>
+    <string name="format_desc_m4a">Optimized AAC</string>
+    <string name="format_desc_ogg">Open Vorbis</string>
+    <string name="format_desc_wav">Uncompressed PCM</string>
+
+    <!-- Audio Providers -->
+    <string name="provider_ytmusic_and_yt">YT Music + YT</string>
+    <string name="provider_ytmusic_only">YT Music only</string>
+    <string name="provider_youtube_only">YouTube only</string>
+
+    <!-- Theme & Language -->
+    <string name="theme_system">Auto</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="lang_system">Auto</string>
+    <string name="lang_spanish">Español</string>
+    <string name="lang_english">English</string>
+
+    <!-- Link Badges -->
+    <string name="link_badge_spotify_playlist">Spotify Playlist</string>
+    <string name="link_badge_spotify_album">Spotify Album</string>
+    <string name="link_badge_spotify_artist">Spotify Artist</string>
+    <string name="link_badge_spotify_track">Spotify Track</string>
+    <string name="link_badge_spotify_short">Spotify Link</string>
+    <string name="link_badge_spotify_uri">Spotify URI</string>
+    <string name="link_badge_youtube">YouTube Link</string>
+
+    <!-- Common -->
+    <string name="unknown_artist">Unknown artist</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_apply">Apply</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_open">Open</string>
+    <string name="action_search">Search</string>
+    <string name="action_analyze">Analyze</string>
+    <string name="action_paste_link">Paste link</string>
+    <string name="badge_album">ALBUM</string>
+    <string name="badge_artist">ARTIST</string>
+    <string name="badge_playlist">PLAYLIST</string>
+    <string name="collection_fallback_title">Collection</string>
+    <string name="custom_folder_fallback">Custom folder</string>
+    <string name="selected_folder_fallback">Selected folder</string>
+
+    <!-- Discover Screen -->
+    <string name="engine_starting_short">Starting engine…</string>
+    <string name="engine_retry_short">Retry engine</string>
+    <string name="engine_warming_title">Preparing spotDL engine…</string>
+    <string name="engine_warming_subtitle">Loading embedded Python, spotDL, and native FFmpeg on your device</string>
+    <string name="resolving_default_title">Analyzing…</string>
+    <string name="resolving_subtitle">Fetching artwork, tracks, and metadata</string>
+    <string name="search_error_title">Search could not be completed</string>
+    <string name="search_albums_found">%1$d albums found</string>
+    <string name="search_playlists_found">%1$d playlists found</string>
+    <string name="search_collections_hint">Tap a card to browse all tracks or download directly</string>
+    <string name="back_to_results">Back to results</string>
+    <string name="songs_count">%1$d songs</string>
+    <string name="source_spotdl">Metadata via spotDL</string>
+    <string name="source_spotify">Metadata via Spotify</string>
+    <string name="source_ytmusic">Results via YouTube Music • downloaded with spotDL</string>
+    <string name="action_select">Select</string>
+    <string name="action_select_none">None</string>
+    <string name="recent_searches">Recent searches</string>
+    <string name="clear_history_cd">Clear history</string>
+    <string name="welcome_title">Full songs, albums &amp; playlists</string>
+    <string name="welcome_subtitle">Search by name across Songs, Albums, or Playlists, paste any Spotify link, or share straight from Spotify into Trackly.</string>
+    <string name="tip_collections_title">Albums &amp; Playlists</string>
+    <string name="tip_collections_desc">Own subfolder + numbered 01, 02…</string>
+    <string name="tip_share_title">From Spotify</string>
+    <string name="tip_share_desc">Use Share → Trackly</string>
+    <string name="download_selection_cd">Download selection</string>
+    <string name="cancel_selection_cd">Cancel selection</string>
+    <string name="select_all_cd">Select all</string>
+    <string name="deselect_all_cd">Deselect all</string>
+    <string name="selected_count_short">%1$d sel.</string>
+    <string name="search_placeholder_songs">Song or Spotify link</string>
+    <string name="search_placeholder_albums">Album name or link</string>
+    <string name="search_placeholder_playlists">Playlist name or link</string>
+    <string name="download_collection_full_cd">Download full %1$s</string>
+    <string name="view_tracks_cd">View tracks</string>
+    <string name="collection_spotify_limit_note">Public Spotify links show up to 100 tracks. For larger playlists, add your own Spotify API credentials in Settings.</string>
+    <string name="download_album_count">Download album (%1$d)</string>
+    <string name="download_playlist_count">Download playlist (%1$d)</string>
+    <string name="download_all_count">Download all (%1$d)</string>
+    <string name="download_again_format">Download again (%1$s)</string>
+    <string name="download_in_format">Download as %1$s</string>
+    <string name="choose_quick_format_cd">Choose quick format</string>
+    <string name="downloaded_redownload_cd">Downloaded (tap to download again)</string>
+    <string name="download_track_cd">Download %1$s</string>
+    <string name="shared_link_banner">Link received from Share</string>
+
+    <!-- Downloads Screen -->
+    <string name="downloads_title">Download queue</string>
+    <string name="downloads_active_subtitle">%1$d active background download(s)</string>
+    <string name="downloads_idle_subtitle">Background service ready for spotDL</string>
+    <string name="stat_active">Active</string>
+    <string name="stat_done">Done</string>
+    <string name="stat_failed">Failed</string>
+    <string name="queue_empty_title">Your queue is empty</string>
+    <string name="queue_empty_filter_title">No songs in this view</string>
+    <string name="queue_empty_subtitle">Search for a song, album, or playlist — or share a Spotify link — to download in the background.</string>
+    <string name="queue_empty_filter_subtitle">Switch the filter above to view other downloads.</string>
+    <string name="action_explore_music">Discover music</string>
+    <string name="chooser_play_with">Play with…</string>
+    <string name="chooser_share_song">Share song</string>
+    <string name="retry_failed_cd">Retry failed</string>
+    <string name="cancel_active_cd">Cancel active</string>
+    <string name="clear_completed_cd">Clear completed</string>
+    <string name="batch_done_progress">%1$d/%2$d done</string>
+    <string name="retry_collection_cd">Retry collection</string>
+    <string name="cancel_collection_cd">Cancel collection</string>
+    <string name="batch_subfolder_label">Subfolder: %1$s</string>
+    <string name="remove_from_list_cd">Remove from list</string>
+    <string name="share_file_cd">Share file</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">spotDL settings</string>
+    <string name="settings_subtitle">Customize audio format, synced lyrics, folder, language, and embedded engine</string>
+    <string name="settings_audio_title">Audio format &amp; quality</string>
+    <string name="settings_output_format">Output format</string>
+    <string name="settings_bitrate_lossless">Bitrate (lossless keeps original quality)</string>
+    <string name="settings_bitrate">Bitrate</string>
+    <string name="settings_metadata_title">Lyrics &amp; metadata</string>
+    <string name="settings_metadata_subtitle">ID3 tags, HD cover art, and .lrc files</string>
+    <string name="settings_lrc_title">Generate synced lyrics (.lrc)</string>
+    <string name="settings_lrc_subtitle">Saves a synced .lrc file for compatible music players</string>
+    <string name="settings_art_title">Embed album cover art</string>
+    <string name="settings_art_subtitle">Embeds high-resolution artwork inside the audio file</string>
+    <string name="settings_folder_title">Output folder</string>
+    <string name="settings_folder_custom_desc">Saving to your custom folder with Android SAF permission.</string>
+    <string name="settings_folder_mediastore_desc">Saving straight to your phone\'s public Music library (instantly visible in all players).</string>
+    <string name="settings_choose_folder">Choose folder</string>
+    <string name="settings_subfolder">Subfolder</string>
+    <string name="settings_organize_title">Subfolder per album or playlist</string>
+    <string name="settings_organize_subtitle">Organizes full album and playlist downloads inside their own folder</string>
+    <string name="settings_number_title">Number tracks (01, 02…)</string>
+    <string name="settings_number_subtitle">Preserves original album and playlist track order in filenames</string>
+    <string name="settings_providers_title">Audio sources &amp; speed</string>
+    <string name="settings_providers_subtitle">spotDL providers and parallel downloads</string>
+    <string name="settings_provider_label">Download provider</string>
+    <string name="settings_concurrent_label">Simultaneous downloads</string>
+    <string name="settings_threads_badge">%1$d thread(s)</string>
+    <string name="settings_spotify_title">Spotify API (optional)</string>
+    <string name="settings_spotify_official_sub">Using your official Spotify credentials</string>
+    <string name="settings_spotify_free_sub">Automatic no-key mode (recommended)</string>
+    <string name="settings_spotify_desc">Trackly works out of the box without keys via SpotipyFree and public resolution. For massive Spotify playlists (100+ tracks), you can add your own Client ID &amp; Secret.</string>
+    <string name="settings_spotify_configure">Configure credentials</string>
+    <string name="settings_appearance_title">Material 3 Expressive &amp; Language</string>
+    <string name="settings_appearance_subtitle">Adaptive theme, dynamic colors, and app language</string>
+    <string name="settings_dynamic_color_title">Dynamic color (Material You)</string>
+    <string name="settings_dynamic_color_subtitle">Adapts Trackly\'s color palette to your wallpaper</string>
+    <string name="settings_theme_label">Theme</string>
+    <string name="settings_language_label">Language</string>
+    <string name="engine_card_title">Embedded spotDL engine</string>
+    <string name="engine_card_initializing">Initializing on-device runtime…</string>
+    <string name="engine_card_ready">100% on-device Android • no PC or Termux</string>
+    <string name="engine_reload_cd">Reload engine</string>
+    <string name="dialog_subfolder_title">Subfolder inside Music/</string>
+    <string name="dialog_subfolder_desc">Downloads will be saved in Music/%1$s</string>
+    <string name="dialog_subfolder_label">Subfolder name</string>
+    <string name="dialog_spotify_title">Spotify Web API credentials</string>
+    <string name="dialog_spotify_use_official">Use official API</string>
+    <string name="dialog_spotify_use_official_sub">Turn off to use automatic no-key mode</string>
+    <string name="dialog_client_id">Client ID</string>
+    <string name="dialog_client_secret">Client Secret</string>
+
+    <!-- ViewModel Snackbars & Loading -->
+    <string name="snackbar_empty_query">Type a search or paste a Spotify link</string>
+    <string name="loading_analyzing_link">Analyzing link…</string>
+    <string name="loading_searching_albums">Searching albums…</string>
+    <string name="loading_searching_playlists">Searching playlists…</string>
+    <string name="loading_searching_songs">Searching songs…</string>
+    <string name="error_no_results">No results found for \"%1$s\".</string>
+    <string name="error_search_failed">Could not complete search</string>
+    <string name="loading_album_tracks">Loading tracks from \"%1$s\"…</string>
+    <string name="loading_playlist_tracks">Loading playlist \"%1$s\"…</string>
+    <string name="error_collection_empty">This collection has no available tracks.</string>
+    <string name="error_collection_failed">Could not load collection</string>
+    <string name="snackbar_collection_no_tracks">No tracks found in \"%1$s\"</string>
+    <string name="snackbar_collection_queued">%1$s \"%2$s\": %3$d songs queued (%4$s)</string>
+    <string name="kind_album_cap">Album</string>
+    <string name="kind_playlist_cap">Playlist</string>
+    <string name="error_preparing_collection">Failed to prepare collection</string>
+    <string name="snackbar_track_queued">Queued: %1$s (%2$s)</string>
+    <string name="snackbar_collection_all_queued">\"%1$s\": %2$d songs queued (%3$s)</string>
+    <string name="snackbar_tracks_queued">%1$d songs added to queue (%2$s)</string>
+    <string name="snackbar_selected_queued">%1$d selected songs queued (%2$s)</string>
+    <string name="snackbar_collection_cancelled">Collection download cancelled</string>
+    <string name="snackbar_collection_retrying">Retrying pending collection tracks…</string>
+    <string name="snackbar_active_cancelled">Active downloads cancelled</string>
+    <string name="snackbar_retrying_task">Retrying download…</string>
+    <string name="snackbar_retrying_failed">Retrying failed downloads…</string>
+    <string name="snackbar_history_cleared">Completed history cleared</string>
+    <string name="snackbar_engine_reloaded">spotDL engine reloaded successfully</string>
+    <string name="snackbar_engine_reload_error">Failed to reload engine: %1$s</string>
+    <string name="snackbar_output_folder">Output folder: Music/%1$s</string>
+    <string name="snackbar_restored_folder">Restored to Music/%1$s</string>
+    <string name="snackbar_chosen_folder">Selected folder: %1$s</string>
+    <string name="snackbar_spotify_official_on">Official Spotify API enabled</string>
+    <string name="snackbar_spotify_free_on">Automatic no-key mode enabled</string>
+
+    <!-- Queue Stages & Notifications -->
+    <string name="stage_queued">Queued…</string>
+    <string name="stage_retry_queued">Queued to retry…</string>
+    <string name="stage_cancelled">Cancelled</string>
+    <string name="stage_starting_engine">Starting spotDL engine…</string>
+    <string name="stage_saving_to">Saving to %1$s…</string>
+    <string name="stage_saved_with_lrc">Saved + .lrc lyrics</string>
+    <string name="stage_saved">Saved</string>
+    <string name="stage_failed">Download failed</string>
+    <string name="error_download_generic">Could not download this song. Please retry later.</string>
+    <string name="error_engine_init">Failed to initialize spotDL engine</string>
+    <string name="error_engine_unavailable">spotDL engine unavailable</string>
+
+    <string name="notif_preparing">Preparing download queue…</string>
+    <string name="notif_more_title">%1$s (+%2$d more)</string>
+    <string name="notif_waiting_suffix"> (%1$d waiting)</string>
+    <string name="notif_cancel_all">Cancel all</string>
+    <string name="notif_completed_title">Downloads completed</string>
+    <string name="notif_finished_with_errors">Queue finished (%1$d failed)</string>
+    <string name="notif_completed_body">%1$d song(s) in your library</string>
+    <string name="notif_failed_body">%1$d failed, ready to retry</string>
 </resources>

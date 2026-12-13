@@ -161,6 +161,7 @@ fun SettingsScreenPreview() {
       onUpdateSpotifyCredentials = { _, _, _ -> },
       onUpdateDynamicColor = {},
       onUpdateThemeMode = {},
+      onUpdateLanguage = {},
       onReinitializeEngine = {},
     )
   }

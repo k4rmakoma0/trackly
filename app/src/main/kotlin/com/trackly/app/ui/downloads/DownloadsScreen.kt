@@ -59,9 +59,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.trackly.app.R
 import com.trackly.app.model.DownloadStatus
 import com.trackly.app.model.DownloadTask
 import com.trackly.app.ui.DownloadFilter
@@ -70,6 +72,8 @@ import com.trackly.app.ui.components.ExpressiveEmptyHero
 import com.trackly.app.ui.components.ExpressivePillBadge
 import com.trackly.app.ui.components.ExpressivePolygonBadge
 import com.trackly.app.ui.components.TrackArtwork
+import com.trackly.app.ui.labelRes
+import com.trackly.app.ui.localizedArtists
 import com.trackly.app.util.SpotifyLinkParser
 
 private data class CollectionBatchSummary(
@@ -102,6 +106,9 @@ fun DownloadsScreen(
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
+  val collectionFallback = stringResource(R.string.collection_fallback_title)
+  val chooserPlayWith = stringResource(R.string.chooser_play_with)
+  val chooserShareSong = stringResource(R.string.chooser_share_song)
 
   val activeCount = tasks.count { it.status.isActive }
   val completedCount = tasks.count { it.status == DownloadStatus.COMPLETED }
@@ -109,7 +116,7 @@ fun DownloadsScreen(
     it.status == DownloadStatus.FAILED || it.status == DownloadStatus.CANCELLED
   }
 
-  val collectionBatches = remember(tasks) {
+  val collectionBatches = remember(tasks, collectionFallback) {
     tasks
       .filter { !it.collectionId.isNullOrBlank() && !it.collectionTitle.isNullOrBlank() }
       .groupBy { it.collectionId!! }
@@ -129,7 +136,7 @@ fun DownloadsScreen(
         }.toFloat() / (group.size * 100f)
         CollectionBatchSummary(
           collectionId = colId,
-          title = first.collectionTitle ?: "Colección",
+          title = first.collectionTitle ?: collectionFallback,
           type = first.collectionType ?: "playlist",
           subfolder = first.collectionSubfolder,
           total = group.size,
@@ -170,14 +177,14 @@ fun DownloadsScreen(
           verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
           Text(
-            text = "Cola de descargas",
+            text = stringResource(R.string.downloads_title),
             style = MaterialTheme.typography.headlineMedium,
           )
           Text(
             text = if (activeCount > 0) {
-              "$activeCount descarga(s) activas en segundo plano"
+              stringResource(R.string.downloads_active_subtitle, activeCount)
             } else {
-              "Servicio en segundo plano listo para spotDL"
+              stringResource(R.string.downloads_idle_subtitle)
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -193,7 +200,7 @@ fun DownloadsScreen(
         ) {
           StatTile(
             count = activeCount,
-            label = "Activas",
+            label = stringResource(R.string.stat_active),
             icon = Icons.Rounded.Downloading,
             shape = MaterialShapes.SoftBurst.toShape(),
             containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -202,7 +209,7 @@ fun DownloadsScreen(
           )
           StatTile(
             count = completedCount,
-            label = "Listas",
+            label = stringResource(R.string.stat_done),
             icon = Icons.Rounded.DownloadDone,
             shape = MaterialShapes.Cookie9Sided.toShape(),
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -211,7 +218,7 @@ fun DownloadsScreen(
           )
           StatTile(
             count = failedCount,
-            label = "Error",
+            label = stringResource(R.string.stat_failed),
             icon = Icons.Rounded.ErrorOutline,
             shape = MaterialShapes.Clover4Leaf.toShape(),
             containerColor = if (failedCount > 0) {
@@ -243,10 +250,11 @@ fun DownloadsScreen(
       // Material 3 Expressive connected ToggleButton filter bar
       if (tasks.isNotEmpty()) {
         item(key = "filter_bar") {
+          val filterLabels = DownloadFilter.entries.associateWith { stringResource(it.labelRes) }
           ExpressiveConnectedToggleRow(
             options = DownloadFilter.entries,
             selected = filter,
-            labelFor = { it.label },
+            labelFor = { filterLabels[it] ?: it.label },
             onSelect = onSelectFilter,
           )
         }
@@ -257,16 +265,20 @@ fun DownloadsScreen(
           ExpressiveEmptyHero(
             icon = Icons.Rounded.MusicNote,
             shape = MaterialShapes.Clover4Leaf.toShape(),
-            title = if (tasks.isEmpty()) "Tu cola está vacía" else "Sin canciones en esta vista",
-            subtitle = if (tasks.isEmpty()) {
-              "Busca una canción, álbum o playlist —o comparte un enlace de Spotify— para descargar en segundo plano."
+            title = if (tasks.isEmpty()) {
+              stringResource(R.string.queue_empty_title)
             } else {
-              "Cambia el filtro superior para ver otras descargas."
+              stringResource(R.string.queue_empty_filter_title)
+            },
+            subtitle = if (tasks.isEmpty()) {
+              stringResource(R.string.queue_empty_subtitle)
+            } else {
+              stringResource(R.string.queue_empty_filter_subtitle)
             },
             action = if (tasks.isEmpty()) {
               {
                 Button(onClick = onGoToDiscover) {
-                  Text("Explorar música")
+                  Text(stringResource(R.string.action_explore_music))
                 }
               }
             } else {
@@ -287,7 +299,7 @@ fun DownloadsScreen(
                   setDataAndType(Uri.parse(rawUri), task.format.mimeType)
                   addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                runCatching { context.startActivity(Intent.createChooser(openIntent, "Reproducir con…")) }
+                runCatching { context.startActivity(Intent.createChooser(openIntent, chooserPlayWith)) }
               }
             },
             onShare = {
@@ -297,7 +309,7 @@ fun DownloadsScreen(
                   putExtra(Intent.EXTRA_STREAM, Uri.parse(rawUri))
                   addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                runCatching { context.startActivity(Intent.createChooser(shareIntent, "Compartir canción")) }
+                runCatching { context.startActivity(Intent.createChooser(shareIntent, chooserShareSong)) }
               }
             },
           )
@@ -324,7 +336,7 @@ fun DownloadsScreen(
           IconButton(onClick = onRetryAllFailed) {
             Icon(
               imageVector = Icons.Rounded.Refresh,
-              contentDescription = "Reintentar fallidas",
+              contentDescription = stringResource(R.string.retry_failed_cd),
             )
           }
         }
@@ -332,7 +344,7 @@ fun DownloadsScreen(
           IconButton(onClick = onCancelAllActive) {
             Icon(
               imageVector = Icons.Rounded.StopCircle,
-              contentDescription = "Cancelar activas",
+              contentDescription = stringResource(R.string.cancel_active_cd),
             )
           }
         }
@@ -340,7 +352,7 @@ fun DownloadsScreen(
           IconButton(onClick = onClearCompleted) {
             Icon(
               imageVector = Icons.Rounded.DeleteSweep,
-              contentDescription = "Limpiar completadas",
+              contentDescription = stringResource(R.string.clear_completed_cd),
             )
           }
         }
@@ -393,12 +405,16 @@ private fun CollectionBatchCard(
               horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
               ExpressivePillBadge(
-                text = if (batch.type == "album") "ÁLBUM" else "PLAYLIST",
+                text = if (batch.type == "album") {
+                  stringResource(R.string.badge_album)
+                } else {
+                  stringResource(R.string.badge_playlist)
+                },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
               )
               Text(
-                text = "${batch.completed}/${batch.total} listas",
+                text = stringResource(R.string.batch_done_progress, batch.completed, batch.total),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
               )
@@ -420,7 +436,7 @@ private fun CollectionBatchCard(
             ) {
               Icon(
                 imageVector = Icons.Rounded.Refresh,
-                contentDescription = "Reintentar colección",
+                contentDescription = stringResource(R.string.retry_collection_cd),
                 modifier = Modifier.size(18.dp),
               )
             }
@@ -432,7 +448,7 @@ private fun CollectionBatchCard(
             ) {
               Icon(
                 imageVector = Icons.Rounded.Close,
-                contentDescription = "Cancelar colección",
+                contentDescription = stringResource(R.string.cancel_collection_cd),
                 modifier = Modifier.size(18.dp),
               )
             }
@@ -457,7 +473,7 @@ private fun CollectionBatchCard(
             modifier = Modifier.size(15.dp),
           )
           Text(
-            text = "Subcarpeta: ${batch.subfolder}",
+            text = stringResource(R.string.batch_subfolder_label, batch.subfolder),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
             maxLines = 1,
@@ -559,7 +575,7 @@ private fun DownloadTaskCard(
             overflow = TextOverflow.Ellipsis,
           )
           Text(
-            text = task.track.artistsDisplay,
+            text = task.track.localizedArtists(stringResource(R.string.unknown_artist)),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -593,13 +609,13 @@ private fun DownloadTaskCard(
 
         if (task.status.isActive) {
           IconButton(onClick = onCancel) {
-            Icon(Icons.Rounded.Close, contentDescription = "Cancelar")
+            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_cancel))
           }
         } else {
           IconButton(onClick = onRemove) {
             Icon(
               Icons.Rounded.Close,
-              contentDescription = "Quitar de la lista",
+              contentDescription = stringResource(R.string.remove_from_list_cd),
               tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
@@ -675,7 +691,7 @@ private fun DownloadTaskCard(
               ) {
                 Icon(
                   imageVector = Icons.Rounded.Share,
-                  contentDescription = "Compartir archivo",
+                  contentDescription = stringResource(R.string.share_file_cd),
                   modifier = Modifier.size(18.dp),
                 )
               }
@@ -690,7 +706,7 @@ private fun DownloadTaskCard(
                   modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(4.dp))
-                Text("Abrir", style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.action_open), style = MaterialTheme.typography.labelMedium)
               }
             }
           }
@@ -726,7 +742,7 @@ private fun DownloadTaskCard(
               modifier = Modifier.size(16.dp),
             )
             Spacer(Modifier.width(6.dp))
-            Text("Reintentar")
+            Text(stringResource(R.string.action_retry))
           }
         }
       }

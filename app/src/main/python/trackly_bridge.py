@@ -62,6 +62,24 @@ _BROWSER_HEADERS = {
     "Accept-Language": "es-MX,es;q=0.9,en-US;q=0.8,en;q=0.7",
 }
 
+_LANG: str = "en"
+
+
+def set_language(lang: str) -> None:
+    """Update active UI language ('es' or 'en') used for progress & metadata strings."""
+    global _LANG
+    _LANG = "es" if (lang or "").lower().startswith("es") else "en"
+
+
+def _t(es: str, en: str) -> str:
+    return es if _LANG == "es" else en
+
+
+def _songs_label(count: int) -> str:
+    if _LANG == "es":
+        return f"{count} canción" if count == 1 else f"{count} canciones"
+    return f"{count} song" if count == 1 else f"{count} songs"
+
 
 class CancelledDownloadError(Exception):
     """Raised when the user cancels a queued/active download."""
@@ -569,8 +587,12 @@ def _resolve_spotify_embed(url: str) -> Optional[Dict[str, Any]]:
 
         is_truncated = kind == "playlist" and len(tracks) >= 100
         note = (
-            "Los enlaces públicos de Spotify muestran hasta 100 canciones. "
-            "Para playlists más grandes, configura tu Spotify API en Ajustes."
+            _t(
+                "Los enlaces públicos de Spotify muestran hasta 100 canciones. "
+                "Para playlists más grandes, configura tu Spotify API en Ajustes.",
+                "Public Spotify links show up to 100 tracks. "
+                "For larger playlists, configure your Spotify API credentials in Settings.",
+            )
             if is_truncated
             else None
         )
@@ -582,7 +604,7 @@ def _resolve_spotify_embed(url: str) -> Optional[Dict[str, Any]]:
                 "id": item_id,
                 "type": kind,
                 "title": title,
-                "subtitle": subtitle or f"{len(tracks)} canciones",
+                "subtitle": subtitle or _songs_label(len(tracks)),
                 "cover_url": visual_cover,
                 "source_url": url,
                 "track_count": len(tracks),
@@ -716,13 +738,18 @@ def _resolve_youtube_url(url: str) -> Dict[str, Any]:
     with YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=False)
     if not info:
-        raise RuntimeError("No se pudo obtener información del enlace de YouTube.")
+        raise RuntimeError(
+            _t(
+                "No se pudo obtener información del enlace de YouTube.",
+                "Could not fetch information for this YouTube link.",
+            )
+        )
 
     entries = info.get("entries")
     if entries:
         tracks = []
         entry_list = [e for e in entries if e][:100]
-        pl_title = info.get("title") or "Playlist de YouTube"
+        pl_title = info.get("title") or _t("Playlist de YouTube", "YouTube Playlist")
         pl_cover = info.get("thumbnail")
         for idx, e in enumerate(entry_list, 1):
             vid = e.get("id") or ""
@@ -735,7 +762,7 @@ def _resolve_youtube_url(url: str) -> Dict[str, Any]:
             tracks.append(
                 {
                     "song_id": vid or f"yt_{idx}",
-                    "name": e.get("title") or "Sin título",
+                    "name": e.get("title") or _t("Sin título", "Untitled"),
                     "artist": artist,
                     "artists": [artist],
                     "album_name": pl_title,
@@ -767,7 +794,7 @@ def _resolve_youtube_url(url: str) -> Dict[str, Any]:
             "collection": {
                 "type": "playlist",
                 "title": pl_title,
-                "subtitle": f"{len(tracks)} canciones • YouTube",
+                "subtitle": f"{_songs_label(len(tracks))} • YouTube",
                 "cover_url": pl_cover,
                 "source_url": url,
                 "track_count": len(tracks),
@@ -832,12 +859,12 @@ def _search_ytmusic_albums(query: str, limit: int = 12) -> List[Dict[str, Any]]:
         if not browse_id or browse_id in seen:
             continue
         seen.add(browse_id)
-        title = item.get("title") or "Álbum"
+        title = item.get("title") or _t("Álbum", "Album")
         raw_artists = item.get("artists") or []
         artists = [a.get("name") for a in raw_artists if isinstance(a, dict) and a.get("name")]
-        artist_str = ", ".join(artists) if artists else "Artista"
+        artist_str = ", ".join(artists) if artists else _t("Artista", "Artist")
         year = str(item.get("year") or "")
-        album_type = item.get("type") or "Álbum"
+        album_type = item.get("type") or _t("Álbum", "Album")
         thumbs = item.get("thumbnails") or []
         cover = _upgrade_thumb(thumbs[-1].get("url")) if thumbs else None
         sub_parts = [p for p in [artist_str, year, album_type] if p]
@@ -899,7 +926,7 @@ def _search_ytmusic_playlists(query: str, limit: int = 12) -> List[Dict[str, Any
         if author:
             sub_parts.append(str(author))
         if track_count > 0:
-            sub_parts.append(f"{track_count} canciones")
+            sub_parts.append(_songs_label(track_count))
         collections.append(
             {
                 "id": pl_id,
@@ -939,7 +966,7 @@ def _search_spotify_official_collections(query: str, kind: str, limit: int = 12)
             artists = [a.get("name") for a in (item.get("artists") or []) if isinstance(a, dict) and a.get("name")]
             year = str(item.get("release_date") or "")[:4]
             total = int(item.get("total_tracks") or 0)
-            sub_parts = [p for p in [", ".join(artists), year, f"{total} canciones" if total else ""] if p]
+            sub_parts = [p for p in [", ".join(artists), year, _songs_label(total) if total else ""] if p]
             collections.append(
                 {
                     "id": cid,
@@ -957,7 +984,7 @@ def _search_spotify_official_collections(query: str, kind: str, limit: int = 12)
         else:
             owner = (item.get("owner") or {}).get("display_name") or "Spotify"
             total = int((item.get("tracks") or {}).get("total") or 0)
-            sub = f"{owner} • {total} canciones" if total else owner
+            sub = f"{owner} • {_songs_label(total)}" if total else owner
             collections.append(
                 {
                     "id": cid,
@@ -979,7 +1006,7 @@ def resolve_collection(collection_type: str, collection_id_or_url: str) -> str:
     """Resolve all tracks of an album or playlist (Spotify URL or YTMusic browseId/playlistId)."""
     raw = (collection_id_or_url or "").strip()
     if not raw:
-        raise RuntimeError("Identificador de colección vacío")
+        raise RuntimeError(_t("Identificador de colección vacío", "Empty collection identifier"))
 
     if "open.spotify.com" in raw or "spotify:" in raw or "spotify.link" in raw:
         return resolve_query(raw, limit=250, search_mode="songs")
@@ -992,11 +1019,11 @@ def resolve_collection(collection_type: str, collection_id_or_url: str) -> str:
     if kind == "album":
         data = ytm.get_album(raw)
         if not data:
-            raise RuntimeError("No se encontró el álbum seleccionado.")
-        album_title = data.get("title") or "Álbum"
+            raise RuntimeError(_t("No se encontró el álbum seleccionado.", "Selected album was not found."))
+        album_title = data.get("title") or _t("Álbum", "Album")
         raw_album_artists = data.get("artists") or []
         album_artists = [a.get("name") for a in raw_album_artists if isinstance(a, dict) and a.get("name")]
-        album_artist = album_artists[0] if album_artists else "Artista"
+        album_artist = album_artists[0] if album_artists else _t("Artista", "Artist")
         year_str = str(data.get("year") or "")
         year = int(year_str) if year_str.isdigit() else 0
         thumbs = data.get("thumbnails") or []
@@ -1047,7 +1074,11 @@ def resolve_collection(collection_type: str, collection_id_or_url: str) -> str:
                 }
             )
 
-        sub_parts = [p for p in [", ".join(album_artists) if album_artists else album_artist, year_str, f"{len(tracks)} canciones"] if p]
+        sub_parts = [
+            p
+            for p in [", ".join(album_artists) if album_artists else album_artist, year_str, _songs_label(len(tracks))]
+            if p
+        ]
         return json.dumps(
             {
                 "kind": "album",
@@ -1074,7 +1105,7 @@ def resolve_collection(collection_type: str, collection_id_or_url: str) -> str:
     pl_id = raw[2:] if raw.startswith("VL") else raw
     data = ytm.get_playlist(pl_id, limit=250)
     if not data:
-        raise RuntimeError("No se encontró la playlist seleccionada.")
+        raise RuntimeError(_t("No se encontró la playlist seleccionada.", "Selected playlist was not found."))
     pl_title = data.get("title") or "Playlist"
     author_obj = data.get("author")
     author = author_obj.get("name") if isinstance(author_obj, dict) else str(author_obj or "")
@@ -1090,7 +1121,7 @@ def resolve_collection(collection_type: str, collection_id_or_url: str) -> str:
         t_artists = [
             a.get("name") for a in (t.get("artists") or [])
             if isinstance(a, dict) and a.get("name")
-        ] or ["Artista desconocido"]
+        ] or [_t("Artista desconocido", "Unknown artist")]
         alb_obj = t.get("album")
         alb_name = alb_obj.get("name") if isinstance(alb_obj, dict) and alb_obj.get("name") else pl_title
         t_thumbs = t.get("thumbnails") or []
@@ -1099,7 +1130,7 @@ def resolve_collection(collection_type: str, collection_id_or_url: str) -> str:
         tracks.append(
             {
                 "song_id": vid,
-                "name": t.get("title") or f"Pista {idx}",
+                "name": t.get("title") or _t(f"Pista {idx}", f"Track {idx}"),
                 "artist": t_artists[0],
                 "artists": t_artists,
                 "album_name": alb_name,
@@ -1128,7 +1159,7 @@ def resolve_collection(collection_type: str, collection_id_or_url: str) -> str:
             }
         )
 
-    sub = f"{author} • {len(tracks)} canciones" if author else f"{len(tracks)} canciones"
+    sub = f"{author} • {_songs_label(len(tracks))}" if author else _songs_label(len(tracks))
     return json.dumps(
         {
             "kind": "playlist",
@@ -1177,9 +1208,9 @@ def resolve_query(query: str, limit: int = 15, search_mode: str = "songs") -> st
                         first = tracks[0]
                         col_title = first.get("list_name") or first.get("album_name") or kind.capitalize()
                         col_sub = (
-                            f"{first.get('album_artist', first.get('artist', ''))} • {len(tracks)} canciones"
+                            f"{first.get('album_artist', first.get('artist', ''))} • {_songs_label(len(tracks))}"
                             if kind == "album"
-                            else f"{len(tracks)} canciones"
+                            else _songs_label(len(tracks))
                         )
                         collection = {
                             "id": item_id,
@@ -1233,7 +1264,10 @@ def resolve_query(query: str, limit: int = 15, search_mode: str = "songs") -> st
                 logger.warning("SpotipyFree fallback failed for %s: %s", spotify_url, exc)
 
         raise RuntimeError(
-            "No se pudo resolver el enlace de Spotify. Verifica tu conexión o configura credenciales de Spotify API en Ajustes."
+            _t(
+                "No se pudo resolver el enlace de Spotify. Verifica tu conexión o configura credenciales de Spotify API en Ajustes.",
+                "Could not resolve this Spotify link. Check your connection or configure Spotify API credentials in Settings.",
+            )
         )
 
     youtube_url = _extract_youtube_url(raw)
@@ -1316,20 +1350,20 @@ def resolve_query(query: str, limit: int = 15, search_mode: str = "songs") -> st
 def _translate_stage(message: str, percent: int) -> Tuple[str, str]:
     low = (message or "").lower()
     if "search" in low or "found" in low:
-        return "searching", "Buscando mejor fuente de audio…"
+        return "searching", _t("Buscando mejor fuente de audio…", "Finding best audio source…")
     if "download" in low:
-        return "downloading", "Descargando flujo de audio…"
+        return "downloading", _t("Descargando flujo de audio…", "Downloading audio stream…")
     if "convert" in low or "ffmpeg" in low:
-        return "converting", "Convirtiendo con FFmpeg…"
+        return "converting", _t("Convirtiendo con FFmpeg…", "Converting with FFmpeg…")
     if "metadata" in low or "embed" in low or "lyric" in low:
-        return "tagging", "Incrustando carátula, metadatos y letras…"
+        return "tagging", _t("Incrustando carátula, metadatos y letras…", "Embedding artwork, tags & lyrics…")
     if "done" in low or "complete" in low or percent >= 100:
-        return "exporting", "Finalizando archivo…"
+        return "exporting", _t("Finalizando archivo…", "Finalizing file…")
     if percent < 15:
-        return "searching", "Preparando descarga con spotDL…"
+        return "searching", _t("Preparando descarga con spotDL…", "Preparing spotDL download…")
     if percent < 75:
-        return "downloading", "Descargando audio…"
-    return "converting", "Procesando audio y etiquetas…"
+        return "downloading", _t("Descargando audio…", "Downloading audio…")
+    return "converting", _t("Procesando audio y etiquetas…", "Processing audio & metadata…")
 
 
 def download_track(
@@ -1377,7 +1411,7 @@ def download_track(
                 pass
 
     _check_cancelled()
-    _emit(3, "searching", "Iniciando motor spotDL…")
+    _emit(3, "searching", _t("Iniciando motor spotDL…", "Starting spotDL engine…"))
 
     fmt = str(cfg.get("format") or "mp3").lower()
     if fmt not in FFMPEG_FORMATS:
@@ -1455,9 +1489,16 @@ def download_track(
                     pct = 12 + int(ratio * 58)  # 12% -> 70%
                     speed = d.get("speed")
                     speed_txt = f" • {speed / 1024:.0f} KB/s" if speed else ""
-                    _emit(pct, "downloading", f"Descargando audio ({int(ratio * 100)}%){speed_txt}")
+                    _emit(
+                        pct,
+                        "downloading",
+                        _t(
+                            f"Descargando audio ({int(ratio * 100)}%){speed_txt}",
+                            f"Downloading audio ({int(ratio * 100)}%){speed_txt}",
+                        ),
+                    )
             elif status == "finished":
-                _emit(74, "converting", "Convirtiendo audio con FFmpeg…")
+                _emit(74, "converting", _t("Convirtiendo audio con FFmpeg…", "Converting audio with FFmpeg…"))
 
         for provider in getattr(downloader, "audio_providers", []):
             ah = getattr(provider, "audio_handler", None)
@@ -1479,8 +1520,12 @@ def download_track(
 
         if output_path is None or not Path(output_path).exists():
             err_detail = "; ".join(downloader.errors) if getattr(downloader, "errors", None) else ""
+            suffix = (": " + err_detail) if err_detail else "."
             raise RuntimeError(
-                f"spotDL no pudo completar la descarga{(': ' + err_detail) if err_detail else '.'}"
+                _t(
+                    f"spotDL no pudo completar la descarga{suffix}",
+                    f"spotDL could not complete the download{suffix}",
+                )
             )
 
         audio_file = Path(output_path)
@@ -1491,7 +1536,7 @@ def download_track(
             if lrc_files:
                 lrc_path = str(lrc_files[0])
 
-        _emit(96, "exporting", "Guardando en tu biblioteca de música…")
+        _emit(96, "exporting", _t("Guardando en tu biblioteca de música…", "Saving to your music library…"))
         return json.dumps(
             {
                 "audio_path": str(audio_file),

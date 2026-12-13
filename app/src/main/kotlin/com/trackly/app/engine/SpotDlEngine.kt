@@ -8,6 +8,8 @@ import com.arthenica.ffmpegkit.ReturnCode
 import com.chaquo.python.PyObject
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
+import com.trackly.app.R
+import com.trackly.app.model.AppLanguage
 import com.trackly.app.model.AudioBitrate
 import com.trackly.app.model.AudioFormat
 import com.trackly.app.model.CollectionInfo
@@ -17,6 +19,7 @@ import com.trackly.app.model.ResolveResponse
 import com.trackly.app.model.SearchMode
 import com.trackly.app.model.SpotDlSettings
 import com.trackly.app.model.TrackItem
+import com.trackly.app.util.AppLocaleHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -146,6 +149,10 @@ class SpotDlEngine(private val context: Context) {
           settings.useOfficialSpotifyApi,
         ).toString()
 
+        runCatching {
+          module.callAttr("set_language", AppLocaleHelper.effectiveLanguageCode(settings.language))
+        }
+
         val info = json.decodeFromString<EngineInfo>(rawResult)
         bridgeModule = module
         _state.value = EngineState.Ready(info)
@@ -157,10 +164,18 @@ class SpotDlEngine(private val context: Context) {
         info
       } catch (t: Throwable) {
         Log.e(TAG, "Failed to initialize spotDL engine", t)
-        val msg = t.message ?: "Error al inicializar el motor de spotDL"
+        val localized = AppLocaleHelper.localizedContext(context, settings.language)
+        val msg = t.message ?: localized.getString(R.string.error_engine_init)
         _state.value = EngineState.Error(msg)
         throw t
       }
+    }
+  }
+
+  suspend fun updateLanguage(language: AppLanguage) = withContext(Dispatchers.IO) {
+    val module = bridgeModule ?: return@withContext
+    runCatching {
+      module.callAttr("set_language", AppLocaleHelper.effectiveLanguageCode(language))
     }
   }
 
@@ -203,7 +218,9 @@ class SpotDlEngine(private val context: Context) {
     limit: Int = 15,
   ): ResolveResponse = withContext(Dispatchers.IO) {
     ensureInitialized(settings)
-    val module = bridgeModule ?: error("Motor spotDL no disponible")
+    val localized = AppLocaleHelper.localizedContext(context, settings.language)
+    val module = bridgeModule ?: error(localized.getString(R.string.error_engine_unavailable))
+    runCatching { module.callAttr("set_language", AppLocaleHelper.effectiveLanguageCode(settings.language)) }
     val raw = module.callAttr("resolve_query", query, limit, searchMode.apiValue).toString()
     json.decodeFromString<ResolveResponse>(raw)
   }
@@ -213,7 +230,9 @@ class SpotDlEngine(private val context: Context) {
     settings: SpotDlSettings,
   ): ResolveResponse = withContext(Dispatchers.IO) {
     ensureInitialized(settings)
-    val module = bridgeModule ?: error("Motor spotDL no disponible")
+    val localized = AppLocaleHelper.localizedContext(context, settings.language)
+    val module = bridgeModule ?: error(localized.getString(R.string.error_engine_unavailable))
+    runCatching { module.callAttr("set_language", AppLocaleHelper.effectiveLanguageCode(settings.language)) }
     val target = if (collection.sourceUrl.contains("open.spotify.com")) {
       collection.sourceUrl
     } else {
@@ -236,7 +255,9 @@ class SpotDlEngine(private val context: Context) {
     isCancelled: () -> Boolean,
   ): StagedDownloadResult = withContext(Dispatchers.IO) {
     ensureInitialized(settings)
-    val module = bridgeModule ?: error("Motor spotDL no disponible")
+    val localized = AppLocaleHelper.localizedContext(context, settings.language)
+    val module = bridgeModule ?: error(localized.getString(R.string.error_engine_unavailable))
+    runCatching { module.callAttr("set_language", AppLocaleHelper.effectiveLanguageCode(settings.language)) }
 
     val trackJson = json.encodeToString(track)
     val cfgJson = json.encodeToString(

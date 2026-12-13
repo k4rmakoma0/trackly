@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.trackly.app.MainActivity
@@ -17,6 +18,8 @@ import com.trackly.app.R
 import com.trackly.app.TracklyApplication
 import com.trackly.app.model.DownloadStatus
 import com.trackly.app.model.DownloadTask
+import com.trackly.app.ui.localizedArtists
+import com.trackly.app.util.AppLocaleHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -110,11 +113,16 @@ class DownloadForegroundService : Service() {
     stopSelf()
   }
 
+  private fun str(@StringRes id: Int, vararg args: Any): String {
+    val lang = AppLocaleHelper.readBootLanguage(this)
+    return AppLocaleHelper.localizedContext(this, lang).getString(id, *args)
+  }
+
   private fun buildInitialNotification(): Notification {
     return NotificationCompat.Builder(this, CHANNEL_ID)
       .setSmallIcon(android.R.drawable.stat_sys_download)
       .setContentTitle("Trackly • spotDL")
-      .setContentText("Preparando cola de descargas…")
+      .setContentText(str(R.string.notif_preparing))
       .setOngoing(true)
       .setOnlyAlertOnce(true)
       .setProgress(100, 0, true)
@@ -130,13 +138,13 @@ class DownloadForegroundService : Service() {
     val title = if (active.size == 1) {
       current.track.name
     } else {
-      "${current.track.name} (+${active.size - 1} más)"
+      str(R.string.notif_more_title, current.track.name, active.size - 1)
     }
     val subText = buildString {
-      append(current.track.artistsDisplay)
+      append(current.track.localizedArtists(str(R.string.unknown_artist)))
       append(" • ")
       append(current.stageMessage)
-      if (queuedCount > 0) append(" ($queuedCount en espera)")
+      if (queuedCount > 0) append(str(R.string.notif_waiting_suffix, queuedCount))
     }
 
     val cancelIntent = Intent(this, DownloadForegroundService::class.java).apply {
@@ -158,7 +166,7 @@ class DownloadForegroundService : Service() {
       .setOnlyAlertOnce(true)
       .setProgress(100, current.progress, current.progress <= 3)
       .setContentIntent(openAppPendingIntent())
-      .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Cancelar todo", cancelPending)
+      .addAction(android.R.drawable.ic_menu_close_clear_cancel, str(R.string.notif_cancel_all), cancelPending)
       .build()
   }
 
@@ -168,14 +176,14 @@ class DownloadForegroundService : Service() {
     if (recentCompleted == 0 && failed == 0) return
 
     val title = if (failed == 0) {
-      "Descargas completadas"
+      str(R.string.notif_completed_title)
     } else {
-      "Cola finalizada ($failed con error)"
+      str(R.string.notif_finished_with_errors, failed)
     }
     val body = buildString {
-      if (recentCompleted > 0) append("$recentCompleted canción(es) en tu biblioteca")
+      if (recentCompleted > 0) append(str(R.string.notif_completed_body, recentCompleted))
       if (recentCompleted > 0 && failed > 0) append(" • ")
-      if (failed > 0) append("$failed fallida(s) listas para reintentar")
+      if (failed > 0) append(str(R.string.notif_failed_body, failed))
     }
 
     val notification = NotificationCompat.Builder(this, CHANNEL_ID)

@@ -1,9 +1,12 @@
 package com.trackly.app.ui
 
 import android.app.Application
+import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.trackly.app.R
 import com.trackly.app.TracklyApplication
+import com.trackly.app.model.AppLanguage
 import com.trackly.app.model.AppThemeMode
 import com.trackly.app.model.AudioBitrate
 import com.trackly.app.model.AudioFormat
@@ -15,6 +18,7 @@ import com.trackly.app.model.ResolveResponse
 import com.trackly.app.model.SearchMode
 import com.trackly.app.model.SpotDlSettings
 import com.trackly.app.model.TrackItem
+import com.trackly.app.util.AppLocaleHelper
 import com.trackly.app.util.SpotifyLinkParser
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -89,6 +93,9 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
 
   private var searchJob: Job? = null
 
+  private fun str(@StringRes id: Int, vararg args: Any): String =
+    AppLocaleHelper.localizedContext(app, settings.value.language).getString(id, *args)
+
   fun selectTab(tab: TracklyTab) {
     _selectedTab.value = tab
   }
@@ -140,7 +147,7 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
     _discoverState.update {
       it.copy(
         query = extracted,
-        lastSharedBanner = "Enlace recibido desde Compartir",
+        lastSharedBanner = str(R.string.shared_link_banner),
         errorMessage = null,
       )
     }
@@ -150,7 +157,7 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
   fun submitSearch(explicitQuery: String? = null, modeOverride: SearchMode? = null) {
     val raw = (explicitQuery ?: _discoverState.value.query).trim()
     if (raw.isEmpty()) {
-      _snackbarEvents.tryEmit("Escribe una búsqueda o pega un enlace de Spotify")
+      _snackbarEvents.tryEmit(str(R.string.snackbar_empty_query))
       return
     }
     val cleaned = SpotifyLinkParser.extractShareableQuery(raw) ?: raw
@@ -163,10 +170,10 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
           searchMode = activeMode,
           isLoading = true,
           loadingLabel = when {
-            SpotifyLinkParser.isDirectUrl(cleaned) -> "Analizando enlace…"
-            activeMode == SearchMode.ALBUMS -> "Buscando álbumes…"
-            activeMode == SearchMode.PLAYLISTS -> "Buscando playlists…"
-            else -> "Buscando canciones…"
+            SpotifyLinkParser.isDirectUrl(cleaned) -> str(R.string.loading_analyzing_link)
+            activeMode == SearchMode.ALBUMS -> str(R.string.loading_searching_albums)
+            activeMode == SearchMode.PLAYLISTS -> str(R.string.loading_searching_playlists)
+            else -> str(R.string.loading_searching_songs)
           },
           errorMessage = null,
           previousSearchResults = null,
@@ -184,7 +191,7 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
             loadingLabel = null,
             resolved = result,
             errorMessage = if (!hasItems) {
-              "No se encontraron resultados para \"$cleaned\"."
+              str(R.string.error_no_results, cleaned)
             } else {
               null
             },
@@ -193,7 +200,7 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
       } catch (t: Throwable) {
         val msg = t.message?.lineSequence()?.lastOrNull { it.isNotBlank() }
           ?.removePrefix("RuntimeError: ")
-          ?: "No se pudo consultar la búsqueda"
+          ?: str(R.string.error_search_failed)
         _discoverState.update {
           it.copy(
             isLoading = false,
@@ -213,9 +220,9 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
         it.copy(
           isLoading = true,
           loadingLabel = if (collection.type == "album") {
-            "Cargando pistas de \"${collection.title}\"…"
+            str(R.string.loading_album_tracks, collection.title)
           } else {
-            "Cargando playlist \"${collection.title}\"…"
+            str(R.string.loading_playlist_tracks, collection.title)
           },
           errorMessage = null,
           selectedTrackKeys = emptySet(),
@@ -231,7 +238,7 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
             resolved = result,
             previousSearchResults = previousList ?: it.previousSearchResults,
             errorMessage = if (result.tracks.isEmpty()) {
-              "Esta colección no contiene canciones disponibles."
+              str(R.string.error_collection_empty)
             } else {
               null
             },
@@ -240,7 +247,7 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
       } catch (t: Throwable) {
         val msg = t.message?.lineSequence()?.lastOrNull { it.isNotBlank() }
           ?.removePrefix("RuntimeError: ")
-          ?: "No se pudo cargar la colección"
+          ?: str(R.string.error_collection_failed)
         _discoverState.update {
           it.copy(
             isLoading = false,
@@ -259,7 +266,7 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
         val currentSettings = settingsRepo.getCurrentSettings()
         val result = engine.resolveCollection(collection, currentSettings)
         if (result.tracks.isEmpty()) {
-          _snackbarEvents.tryEmit("No se encontraron pistas en \"${collection.title}\"")
+          _snackbarEvents.tryEmit(str(R.string.snackbar_collection_no_tracks, collection.title))
         } else {
           queueManager.enqueue(
             tracks = result.tracks,
@@ -267,13 +274,19 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
             collection = result.collection ?: collection,
           )
           val fmtLabel = (formatOverride ?: currentSettings.format).label
-          val kindLabel = if (collection.type == "album") "Álbum" else "Playlist"
-          _snackbarEvents.tryEmit("$kindLabel \"${collection.title}\": ${result.tracks.size} canciones en cola ($fmtLabel)")
+          val kindLabel = if (collection.type == "album") {
+            str(R.string.kind_album_cap)
+          } else {
+            str(R.string.kind_playlist_cap)
+          }
+          _snackbarEvents.tryEmit(
+            str(R.string.snackbar_collection_queued, kindLabel, collection.title, result.tracks.size, fmtLabel),
+          )
         }
       } catch (t: Throwable) {
         val msg = t.message?.lineSequence()?.lastOrNull { it.isNotBlank() }
           ?.removePrefix("RuntimeError: ")
-          ?: "Error al preparar colección"
+          ?: str(R.string.error_preparing_collection)
         _snackbarEvents.tryEmit(msg)
       } finally {
         _discoverState.update { it.copy(downloadingCollectionKey = null) }
@@ -317,7 +330,7 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
       collection = activeCollection,
     )
     val fmtLabel = (formatOverride ?: settings.value.format).label
-    _snackbarEvents.tryEmit("En cola: ${track.name} ($fmtLabel)")
+    _snackbarEvents.tryEmit(str(R.string.snackbar_track_queued, track.name, fmtLabel))
   }
 
   fun downloadAllResolved(formatOverride: AudioFormat? = null) {
@@ -332,9 +345,9 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
     val fmtLabel = (formatOverride ?: settings.value.format).label
     val colTitle = resolved.collection?.title
     val msg = if (!colTitle.isNullOrBlank()) {
-      "\"$colTitle\": ${tracks.size} canciones en cola ($fmtLabel)"
+      str(R.string.snackbar_collection_all_queued, colTitle, tracks.size, fmtLabel)
     } else {
-      "${tracks.size} canciones añadidas a la cola ($fmtLabel)"
+      str(R.string.snackbar_tracks_queued, tracks.size, fmtLabel)
     }
     _snackbarEvents.tryEmit(msg)
     _discoverState.update { it.copy(selectedTrackKeys = emptySet()) }
@@ -351,40 +364,40 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
       collection = resolved.collection,
     )
     val fmtLabel = (formatOverride ?: settings.value.format).label
-    _snackbarEvents.tryEmit("${tracks.size} canciones seleccionadas en cola ($fmtLabel)")
+    _snackbarEvents.tryEmit(str(R.string.snackbar_selected_queued, tracks.size, fmtLabel))
     _discoverState.update { it.copy(selectedTrackKeys = emptySet()) }
   }
 
   fun cancelTask(taskId: String) = queueManager.cancelTask(taskId)
   fun cancelCollection(collectionId: String) {
     queueManager.cancelCollection(collectionId)
-    _snackbarEvents.tryEmit("Descarga de colección cancelada")
+    _snackbarEvents.tryEmit(str(R.string.snackbar_collection_cancelled))
   }
 
   fun retryCollection(collectionId: String) {
     queueManager.retryCollection(collectionId)
-    _snackbarEvents.tryEmit("Reintentando canciones pendientes de la colección…")
+    _snackbarEvents.tryEmit(str(R.string.snackbar_collection_retrying))
   }
 
   fun cancelAllActive() {
     queueManager.cancelAllActive()
-    _snackbarEvents.tryEmit("Descargas activas canceladas")
+    _snackbarEvents.tryEmit(str(R.string.snackbar_active_cancelled))
   }
 
   fun retryTask(taskId: String) {
     queueManager.retryTask(taskId)
-    _snackbarEvents.tryEmit("Reintentando descarga…")
+    _snackbarEvents.tryEmit(str(R.string.snackbar_retrying_task))
   }
 
   fun retryAllFailed() {
     queueManager.retryAllFailed()
-    _snackbarEvents.tryEmit("Reintentando descargas fallidas…")
+    _snackbarEvents.tryEmit(str(R.string.snackbar_retrying_failed))
   }
 
   fun removeTask(taskId: String) = queueManager.removeTask(taskId)
   fun clearCompleted() {
     queueManager.clearCompleted()
-    _snackbarEvents.tryEmit("Historial completado limpiado")
+    _snackbarEvents.tryEmit(str(R.string.snackbar_history_cleared))
   }
 
   fun clearRecentQueries() {
@@ -395,9 +408,9 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
     viewModelScope.launch {
       runCatching {
         engine.reinitialize(settingsRepo.getCurrentSettings())
-        _snackbarEvents.tryEmit("Motor spotDL recargado correctamente")
+        _snackbarEvents.tryEmit(str(R.string.snackbar_engine_reloaded))
       }.onFailure {
-        _snackbarEvents.tryEmit("Error al recargar motor: ${it.message}")
+        _snackbarEvents.tryEmit(str(R.string.snackbar_engine_reload_error, it.message.orEmpty()))
       }
     }
   }
@@ -437,7 +450,7 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
   fun updateOutputSubfolder(subfolder: String) {
     viewModelScope.launch {
       settingsRepo.updateOutputSubfolder(subfolder)
-      _snackbarEvents.tryEmit("Carpeta de salida: Music/${subfolder.ifBlank { "Trackly" }}")
+      _snackbarEvents.tryEmit(str(R.string.snackbar_output_folder, subfolder.ifBlank { "Trackly" }))
     }
   }
 
@@ -446,9 +459,9 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
       settingsRepo.updateCustomFolder(uri, label)
       _snackbarEvents.tryEmit(
         if (uri.isNullOrBlank()) {
-          "Restaurado a Music/${settings.value.outputSubfolder}"
+          str(R.string.snackbar_restored_folder, settings.value.outputSubfolder)
         } else {
-          "Carpeta elegida: ${label ?: "Carpeta personalizada"}"
+          str(R.string.snackbar_chosen_folder, label ?: str(R.string.custom_folder_fallback))
         },
       )
     }
@@ -460,9 +473,9 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
       engine.reconfigureSpotify(settingsRepo.getCurrentSettings())
       _snackbarEvents.tryEmit(
         if (useOfficial && clientId.isNotBlank()) {
-          "API oficial de Spotify activada"
+          str(R.string.snackbar_spotify_official_on)
         } else {
-          "Modo automático sin credenciales activado"
+          str(R.string.snackbar_spotify_free_on)
         },
       )
     }
@@ -474,5 +487,13 @@ class TracklyViewModel(application: Application) : AndroidViewModel(application)
 
   fun updateThemeMode(mode: AppThemeMode) {
     viewModelScope.launch { settingsRepo.updateThemeMode(mode) }
+  }
+
+  fun updateLanguage(language: AppLanguage) {
+    viewModelScope.launch {
+      settingsRepo.updateLanguage(language)
+      AppLocaleHelper.applySystemPerAppLocale(app, language)
+      engine.updateLanguage(language)
+    }
   }
 }

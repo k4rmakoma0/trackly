@@ -32,18 +32,39 @@ object SpotifyLinkParser {
       youtubeRegex.containsMatchIn(trimmed)
   }
 
-  fun detectLinkBadge(input: String): String? {
+  enum class LinkKind {
+    SPOTIFY_PLAYLIST,
+    SPOTIFY_ALBUM,
+    SPOTIFY_ARTIST,
+    SPOTIFY_TRACK,
+    SPOTIFY_SHORT,
+    SPOTIFY_URI,
+    YOUTUBE,
+  }
+
+  fun detectLinkKind(input: String): LinkKind? {
     val trimmed = input.trim()
     return when {
-      trimmed.contains("open.spotify.com") && trimmed.contains("/playlist/") -> "Playlist de Spotify"
-      trimmed.contains("open.spotify.com") && trimmed.contains("/album/") -> "Álbum de Spotify"
-      trimmed.contains("open.spotify.com") && trimmed.contains("/artist/") -> "Artista de Spotify"
-      trimmed.contains("open.spotify.com") && trimmed.contains("/track/") -> "Canción de Spotify"
-      trimmed.contains("spotify.link") || trimmed.contains("spoti.fi") -> "Enlace de Spotify"
-      spotifyUriRegex.containsMatchIn(trimmed) -> "URI de Spotify"
-      youtubeRegex.containsMatchIn(trimmed) -> "Enlace de YouTube"
+      trimmed.contains("open.spotify.com") && trimmed.contains("/playlist/") -> LinkKind.SPOTIFY_PLAYLIST
+      trimmed.contains("open.spotify.com") && trimmed.contains("/album/") -> LinkKind.SPOTIFY_ALBUM
+      trimmed.contains("open.spotify.com") && trimmed.contains("/artist/") -> LinkKind.SPOTIFY_ARTIST
+      trimmed.contains("open.spotify.com") && trimmed.contains("/track/") -> LinkKind.SPOTIFY_TRACK
+      trimmed.contains("spotify.link") || trimmed.contains("spoti.fi") -> LinkKind.SPOTIFY_SHORT
+      spotifyUriRegex.containsMatchIn(trimmed) -> LinkKind.SPOTIFY_URI
+      youtubeRegex.containsMatchIn(trimmed) -> LinkKind.YOUTUBE
       else -> null
     }
+  }
+
+  fun detectLinkBadge(input: String): String? = when (detectLinkKind(input)) {
+    LinkKind.SPOTIFY_PLAYLIST -> "Playlist de Spotify"
+    LinkKind.SPOTIFY_ALBUM -> "Álbum de Spotify"
+    LinkKind.SPOTIFY_ARTIST -> "Artista de Spotify"
+    LinkKind.SPOTIFY_TRACK -> "Canción de Spotify"
+    LinkKind.SPOTIFY_SHORT -> "Enlace de Spotify"
+    LinkKind.SPOTIFY_URI -> "URI de Spotify"
+    LinkKind.YOUTUBE -> "Enlace de YouTube"
+    null -> null
   }
 
   fun formatDuration(seconds: Int): String {

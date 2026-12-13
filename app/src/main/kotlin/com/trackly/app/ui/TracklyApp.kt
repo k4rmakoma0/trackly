@@ -30,17 +30,22 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.trackly.app.ui.discover.DiscoverScreen
 import com.trackly.app.ui.downloads.DownloadsScreen
 import com.trackly.app.ui.settings.SettingsScreen
 import com.trackly.app.ui.theme.TracklyTheme
+import com.trackly.app.util.AppLocaleHelper
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -82,137 +87,147 @@ fun TracklyApp(
   }
 
   val activeDownloadsCount = tasks.count { it.status.isActive }
+  val localizedContext = remember(context, settings.language) {
+    AppLocaleHelper.localizedContext(context, settings.language)
+  }
 
-  TracklyTheme(
-    themeMode = settings.themeMode,
-    dynamicColor = settings.dynamicColor,
+  CompositionLocalProvider(
+    LocalResources provides localizedContext.resources,
+    LocalConfiguration provides localizedContext.resources.configuration,
   ) {
-    Scaffold(
-      modifier = Modifier.fillMaxSize(),
-      containerColor = MaterialTheme.colorScheme.surface,
-      snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-      bottomBar = {
-        ShortNavigationBar {
-          TracklyTab.entries.forEach { tab ->
-            val selected = tab == selectedTab
-            ShortNavigationBarItem(
-              selected = selected,
-              onClick = { viewModel.selectTab(tab) },
-              label = { Text(tab.label) },
-              icon = {
-                val icon = when (tab) {
-                  TracklyTab.DISCOVER -> if (selected) Icons.Rounded.Explore else Icons.Outlined.Explore
-                  TracklyTab.DOWNLOADS -> if (selected) Icons.Rounded.Download else Icons.Outlined.Download
-                  TracklyTab.SETTINGS -> if (selected) Icons.Rounded.Tune else Icons.Outlined.Tune
-                }
-                if (tab == TracklyTab.DOWNLOADS && activeDownloadsCount > 0) {
-                  BadgedBox(
-                    badge = {
-                      Badge { Text(activeDownloadsCount.toString()) }
-                    },
-                  ) {
-                    Icon(imageVector = icon, contentDescription = tab.label)
+    TracklyTheme(
+      themeMode = settings.themeMode,
+      dynamicColor = settings.dynamicColor,
+    ) {
+      Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.surface,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        bottomBar = {
+          ShortNavigationBar {
+            TracklyTab.entries.forEach { tab ->
+              val selected = tab == selectedTab
+              val tabLabel = stringResource(tab.labelRes)
+              ShortNavigationBarItem(
+                selected = selected,
+                onClick = { viewModel.selectTab(tab) },
+                label = { Text(tabLabel) },
+                icon = {
+                  val icon = when (tab) {
+                    TracklyTab.DISCOVER -> if (selected) Icons.Rounded.Explore else Icons.Outlined.Explore
+                    TracklyTab.DOWNLOADS -> if (selected) Icons.Rounded.Download else Icons.Outlined.Download
+                    TracklyTab.SETTINGS -> if (selected) Icons.Rounded.Tune else Icons.Outlined.Tune
                   }
-                } else {
-                  Icon(imageVector = icon, contentDescription = tab.label)
-                }
+                  if (tab == TracklyTab.DOWNLOADS && activeDownloadsCount > 0) {
+                    BadgedBox(
+                      badge = {
+                        Badge { Text(activeDownloadsCount.toString()) }
+                      },
+                    ) {
+                      Icon(imageVector = icon, contentDescription = tabLabel)
+                    }
+                  } else {
+                    Icon(imageVector = icon, contentDescription = tabLabel)
+                  }
+                },
+              )
+            }
+          }
+        },
+      ) { innerPadding ->
+        val motionScheme = MaterialTheme.motionScheme
+        AnimatedContent(
+          targetState = selectedTab,
+          modifier = Modifier
+            .fillMaxSize()
+            .padding(innerPadding),
+          transitionSpec = {
+            fadeIn(motionScheme.defaultEffectsSpec()) togetherWith
+              fadeOut(motionScheme.fastEffectsSpec())
+          },
+          label = "tab_content",
+        ) { tab ->
+          when (tab) {
+            TracklyTab.DISCOVER -> DiscoverScreen(
+              state = discoverState,
+              engineState = engineState,
+              settings = settings,
+              recentQueries = recentQueries,
+              tasks = tasks,
+              onQueryChange = viewModel::onQueryChange,
+              onSelectSearchMode = viewModel::selectSearchMode,
+              onSubmitSearch = { q -> viewModel.submitSearch(q) },
+              onClearSearch = viewModel::clearSearch,
+              onReturnToSearchResults = viewModel::returnToSearchResults,
+              onOpenCollection = viewModel::openCollection,
+              onDownloadCollectionDirect = { col, fmt ->
+                requestNotifPermissionIfNeeded()
+                viewModel.downloadCollectionDirect(col, fmt)
               },
+              onToggleTrackSelection = viewModel::toggleTrackSelection,
+              onSelectAllTracks = viewModel::selectAllResolvedTracks,
+              onClearSelection = viewModel::clearTrackSelection,
+              onDownloadTrack = { track, fmt ->
+                requestNotifPermissionIfNeeded()
+                viewModel.downloadTrack(track, fmt)
+              },
+              onDownloadAll = { fmt ->
+                requestNotifPermissionIfNeeded()
+                viewModel.downloadAllResolved(fmt)
+              },
+              onDownloadSelected = { fmt ->
+                requestNotifPermissionIfNeeded()
+                viewModel.downloadSelectedTracks(fmt)
+              },
+              onClearRecent = viewModel::clearRecentQueries,
+              onRetryEngine = viewModel::reinitializeEngine,
+              onOpenSettings = { viewModel.selectTab(TracklyTab.SETTINGS) },
+            )
+
+            TracklyTab.DOWNLOADS -> DownloadsScreen(
+              tasks = tasks,
+              filter = downloadFilter,
+              onSelectFilter = viewModel::selectDownloadFilter,
+              onCancelTask = viewModel::cancelTask,
+              onCancelCollection = viewModel::cancelCollection,
+              onRetryCollection = { colId ->
+                requestNotifPermissionIfNeeded()
+                viewModel.retryCollection(colId)
+              },
+              onCancelAllActive = viewModel::cancelAllActive,
+              onRetryTask = { id ->
+                requestNotifPermissionIfNeeded()
+                viewModel.retryTask(id)
+              },
+              onRetryAllFailed = {
+                requestNotifPermissionIfNeeded()
+                viewModel.retryAllFailed()
+              },
+              onRemoveTask = viewModel::removeTask,
+              onClearCompleted = viewModel::clearCompleted,
+              onGoToDiscover = { viewModel.selectTab(TracklyTab.DISCOVER) },
+            )
+
+            TracklyTab.SETTINGS -> SettingsScreen(
+              settings = settings,
+              engineState = engineState,
+              onUpdateFormat = viewModel::updateFormat,
+              onUpdateBitrate = viewModel::updateBitrate,
+              onUpdateGenerateLrc = viewModel::updateGenerateLrc,
+              onUpdateSkipAlbumArt = viewModel::updateSkipAlbumArt,
+              onUpdateOrganizeCollections = viewModel::updateOrganizeCollections,
+              onUpdateNumberCollectionTracks = viewModel::updateNumberCollectionTracks,
+              onUpdateAudioProvider = viewModel::updateAudioProvider,
+              onUpdateConcurrentDownloads = viewModel::updateConcurrentDownloads,
+              onUpdateOutputSubfolder = viewModel::updateOutputSubfolder,
+              onUpdateCustomFolder = viewModel::updateCustomFolder,
+              onUpdateSpotifyCredentials = viewModel::updateSpotifyCredentials,
+              onUpdateDynamicColor = viewModel::updateDynamicColor,
+              onUpdateThemeMode = viewModel::updateThemeMode,
+              onUpdateLanguage = viewModel::updateLanguage,
+              onReinitializeEngine = viewModel::reinitializeEngine,
             )
           }
-        }
-      },
-    ) { innerPadding ->
-      val motionScheme = MaterialTheme.motionScheme
-      AnimatedContent(
-        targetState = selectedTab,
-        modifier = Modifier
-          .fillMaxSize()
-          .padding(innerPadding),
-        transitionSpec = {
-          fadeIn(motionScheme.defaultEffectsSpec()) togetherWith
-            fadeOut(motionScheme.fastEffectsSpec())
-        },
-        label = "tab_content",
-      ) { tab ->
-        when (tab) {
-          TracklyTab.DISCOVER -> DiscoverScreen(
-            state = discoverState,
-            engineState = engineState,
-            settings = settings,
-            recentQueries = recentQueries,
-            tasks = tasks,
-            onQueryChange = viewModel::onQueryChange,
-            onSelectSearchMode = viewModel::selectSearchMode,
-            onSubmitSearch = { q -> viewModel.submitSearch(q) },
-            onClearSearch = viewModel::clearSearch,
-            onReturnToSearchResults = viewModel::returnToSearchResults,
-            onOpenCollection = viewModel::openCollection,
-            onDownloadCollectionDirect = { col, fmt ->
-              requestNotifPermissionIfNeeded()
-              viewModel.downloadCollectionDirect(col, fmt)
-            },
-            onToggleTrackSelection = viewModel::toggleTrackSelection,
-            onSelectAllTracks = viewModel::selectAllResolvedTracks,
-            onClearSelection = viewModel::clearTrackSelection,
-            onDownloadTrack = { track, fmt ->
-              requestNotifPermissionIfNeeded()
-              viewModel.downloadTrack(track, fmt)
-            },
-            onDownloadAll = { fmt ->
-              requestNotifPermissionIfNeeded()
-              viewModel.downloadAllResolved(fmt)
-            },
-            onDownloadSelected = { fmt ->
-              requestNotifPermissionIfNeeded()
-              viewModel.downloadSelectedTracks(fmt)
-            },
-            onClearRecent = viewModel::clearRecentQueries,
-            onRetryEngine = viewModel::reinitializeEngine,
-            onOpenSettings = { viewModel.selectTab(TracklyTab.SETTINGS) },
-          )
-
-          TracklyTab.DOWNLOADS -> DownloadsScreen(
-            tasks = tasks,
-            filter = downloadFilter,
-            onSelectFilter = viewModel::selectDownloadFilter,
-            onCancelTask = viewModel::cancelTask,
-            onCancelCollection = viewModel::cancelCollection,
-            onRetryCollection = { colId ->
-              requestNotifPermissionIfNeeded()
-              viewModel.retryCollection(colId)
-            },
-            onCancelAllActive = viewModel::cancelAllActive,
-            onRetryTask = { id ->
-              requestNotifPermissionIfNeeded()
-              viewModel.retryTask(id)
-            },
-            onRetryAllFailed = {
-              requestNotifPermissionIfNeeded()
-              viewModel.retryAllFailed()
-            },
-            onRemoveTask = viewModel::removeTask,
-            onClearCompleted = viewModel::clearCompleted,
-            onGoToDiscover = { viewModel.selectTab(TracklyTab.DISCOVER) },
-          )
-
-          TracklyTab.SETTINGS -> SettingsScreen(
-            settings = settings,
-            engineState = engineState,
-            onUpdateFormat = viewModel::updateFormat,
-            onUpdateBitrate = viewModel::updateBitrate,
-            onUpdateGenerateLrc = viewModel::updateGenerateLrc,
-            onUpdateSkipAlbumArt = viewModel::updateSkipAlbumArt,
-            onUpdateOrganizeCollections = viewModel::updateOrganizeCollections,
-            onUpdateNumberCollectionTracks = viewModel::updateNumberCollectionTracks,
-            onUpdateAudioProvider = viewModel::updateAudioProvider,
-            onUpdateConcurrentDownloads = viewModel::updateConcurrentDownloads,
-            onUpdateOutputSubfolder = viewModel::updateOutputSubfolder,
-            onUpdateCustomFolder = viewModel::updateCustomFolder,
-            onUpdateSpotifyCredentials = viewModel::updateSpotifyCredentials,
-            onUpdateDynamicColor = viewModel::updateDynamicColor,
-            onUpdateThemeMode = viewModel::updateThemeMode,
-            onReinitializeEngine = viewModel::reinitializeEngine,
-          )
         }
       }
     }

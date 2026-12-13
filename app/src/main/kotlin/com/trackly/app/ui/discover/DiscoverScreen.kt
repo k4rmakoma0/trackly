@@ -77,10 +77,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.trackly.app.R
 import com.trackly.app.model.AudioFormat
 import com.trackly.app.model.CollectionInfo
 import com.trackly.app.model.DownloadStatus
@@ -90,6 +92,7 @@ import com.trackly.app.model.SearchMode
 import com.trackly.app.model.SpotDlSettings
 import com.trackly.app.model.TrackItem
 import com.trackly.app.ui.DiscoverUiState
+import com.trackly.app.ui.badgeRes
 import com.trackly.app.ui.components.ExpressiveConnectedToggleRow
 import com.trackly.app.ui.components.ExpressiveEmptyHero
 import com.trackly.app.ui.components.ExpressiveFormatSplitButton
@@ -97,6 +100,8 @@ import com.trackly.app.ui.components.ExpressiveLoadingCard
 import com.trackly.app.ui.components.ExpressivePillBadge
 import com.trackly.app.ui.components.ExpressivePolygonBadge
 import com.trackly.app.ui.components.TrackArtwork
+import com.trackly.app.ui.labelRes
+import com.trackly.app.ui.localizedArtists
 import com.trackly.app.util.SpotifyLinkParser
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
@@ -180,8 +185,8 @@ fun DiscoverScreen(
       if (engineState is EngineState.Initializing) {
         item(key = "engine_warming") {
           ExpressiveLoadingCard(
-            title = "Preparando motor spotDL…",
-            subtitle = "Cargando Python embebido, spotDL y FFmpeg nativo en tu dispositivo",
+            title = stringResource(R.string.engine_warming_title),
+            subtitle = stringResource(R.string.engine_warming_subtitle),
           )
         }
       }
@@ -190,8 +195,8 @@ fun DiscoverScreen(
       if (state.isLoading) {
         item(key = "resolving") {
           ExpressiveLoadingCard(
-            title = state.loadingLabel ?: "Analizando…",
-            subtitle = "Obteniendo carátulas, pistas y metadatos",
+            title = state.loadingLabel ?: stringResource(R.string.resolving_default_title),
+            subtitle = stringResource(R.string.resolving_subtitle),
           )
         }
       }
@@ -217,7 +222,7 @@ fun DiscoverScreen(
               Spacer(Modifier.width(12.dp))
               Column(modifier = Modifier.weight(1f)) {
                 Text(
-                  text = "No se pudo completar la búsqueda",
+                  text = stringResource(R.string.search_error_title),
                   style = MaterialTheme.typography.titleSmall,
                 )
                 Text(
@@ -226,7 +231,7 @@ fun DiscoverScreen(
                 )
               }
               TextButton(onClick = { onSubmitSearch(null) }) {
-                Text("Reintentar")
+                Text(stringResource(R.string.action_retry))
               }
             }
           }
@@ -241,16 +246,16 @@ fun DiscoverScreen(
         item(key = "collections_header") {
           Column(modifier = Modifier.padding(horizontal = 4.dp)) {
             val headerText = if (resolved.kind == "search_albums") {
-              "${resolved.collections.size} álbumes encontrados"
+              stringResource(R.string.search_albums_found, resolved.collections.size)
             } else {
-              "${resolved.collections.size} playlists encontradas"
+              stringResource(R.string.search_playlists_found, resolved.collections.size)
             }
             Text(
               text = headerText,
               style = MaterialTheme.typography.titleMedium,
             )
             Text(
-              text = "Toca una tarjeta para ver todas las pistas o descarga directo",
+              text = stringResource(R.string.search_collections_hint),
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -274,7 +279,7 @@ fun DiscoverScreen(
           item(key = "back_to_results") {
             AssistChip(
               onClick = onReturnToSearchResults,
-              label = { Text("Volver a resultados") },
+              label = { Text(stringResource(R.string.back_to_results)) },
               leadingIcon = {
                 Icon(
                   imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -333,14 +338,14 @@ fun DiscoverScreen(
             ) {
               Column {
                 Text(
-                  text = "${resolved.tracks.size} canciones",
+                  text = stringResource(R.string.songs_count, resolved.tracks.size),
                   style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
                   text = when {
-                    resolved.source.startsWith("spotdl") -> "Metadatos vía spotDL"
-                    resolved.source == "spotify_embed" -> "Metadatos vía Spotify"
-                    else -> "Resultados vía YouTube Music • descarga con spotDL"
+                    resolved.source.startsWith("spotdl") -> stringResource(R.string.source_spotdl)
+                    resolved.source == "spotify_embed" -> stringResource(R.string.source_spotify)
+                    else -> stringResource(R.string.source_ytmusic)
                   },
                   style = MaterialTheme.typography.bodySmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -354,7 +359,11 @@ fun DiscoverScreen(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                  if (state.selectedTrackKeys.size == resolved.tracks.size) "Ninguna" else "Seleccionar",
+                  if (state.selectedTrackKeys.size == resolved.tracks.size) {
+                    stringResource(R.string.action_select_none)
+                  } else {
+                    stringResource(R.string.action_select)
+                  },
                 )
               }
             }
@@ -408,7 +417,7 @@ fun DiscoverScreen(
                       modifier = Modifier.size(18.dp),
                     )
                     Text(
-                      text = "Búsquedas recientes",
+                      text = stringResource(R.string.recent_searches),
                       style = MaterialTheme.typography.titleSmall,
                     )
                   }
@@ -418,7 +427,7 @@ fun DiscoverScreen(
                   ) {
                     Icon(
                       imageVector = Icons.Rounded.DeleteOutline,
-                      contentDescription = "Borrar historial",
+                      contentDescription = stringResource(R.string.clear_history_cd),
                       modifier = Modifier.size(18.dp),
                     )
                   }
@@ -460,8 +469,8 @@ fun DiscoverScreen(
           ExpressiveEmptyHero(
             icon = Icons.Rounded.GraphicEq,
             shape = MaterialShapes.Sunny.toShape(),
-            title = "Canciones, álbumes y playlists completos",
-            subtitle = "Busca por nombre en Canciones, Álbumes o Playlists, pega cualquier enlace de Spotify o comparte directamente desde la app hacia Trackly.",
+            title = stringResource(R.string.welcome_title),
+            subtitle = stringResource(R.string.welcome_subtitle),
           )
         }
 
@@ -474,8 +483,8 @@ fun DiscoverScreen(
           ) {
             QuickFeatureTile(
               icon = Icons.Rounded.Album,
-              title = "Álbumes y Playlists",
-              description = "Subcarpeta propia + pistas 01, 02…",
+              title = stringResource(R.string.tip_collections_title),
+              description = stringResource(R.string.tip_collections_desc),
               containerColor = MaterialTheme.colorScheme.secondaryContainer,
               contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
               modifier = Modifier
@@ -484,8 +493,8 @@ fun DiscoverScreen(
             )
             QuickFeatureTile(
               icon = Icons.Rounded.Share,
-              title = "Desde Spotify",
-              description = "Usa Compartir → Trackly",
+              title = stringResource(R.string.tip_share_title),
+              description = stringResource(R.string.tip_share_desc),
               containerColor = MaterialTheme.colorScheme.tertiaryContainer,
               contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
               modifier = Modifier
@@ -517,21 +526,21 @@ fun DiscoverScreen(
           ) {
             Icon(
               imageVector = Icons.Rounded.Download,
-              contentDescription = "Descargar selección",
+              contentDescription = stringResource(R.string.download_selection_cd),
             )
           }
         },
       ) {
         IconButton(onClick = onClearSelection) {
-          Icon(Icons.Rounded.Close, contentDescription = "Cancelar selección")
+          Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cancel_selection_cd))
         }
         Text(
-          text = "${state.selectedTrackKeys.size} selec.",
+          text = stringResource(R.string.selected_count_short, state.selectedTrackKeys.size),
           style = MaterialTheme.typography.labelLarge,
           modifier = Modifier.padding(horizontal = 8.dp),
         )
         IconButton(onClick = onSelectAllTracks) {
-          Icon(Icons.Rounded.SelectAll, contentDescription = "Seleccionar todo")
+          Icon(Icons.Rounded.SelectAll, contentDescription = stringResource(R.string.select_all_cd))
         }
       }
     }
@@ -583,7 +592,7 @@ private fun DiscoverHeader(
           }
           is EngineState.Initializing -> {
             Text(
-              text = "Iniciando motor…",
+              text = stringResource(R.string.engine_starting_short),
               style = MaterialTheme.typography.labelMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
               maxLines = 1,
@@ -591,7 +600,7 @@ private fun DiscoverHeader(
           }
           is EngineState.Error -> {
             Text(
-              text = "Reintentar motor",
+              text = stringResource(R.string.engine_retry_short),
               style = MaterialTheme.typography.labelMedium,
               color = MaterialTheme.colorScheme.error,
               maxLines = 1,
@@ -637,7 +646,9 @@ private fun SearchInputCard(
   onClear: () -> Unit,
   onPaste: () -> Unit,
 ) {
-  val detectedBadge = SpotifyLinkParser.detectLinkBadge(query)
+  val detectedKind = SpotifyLinkParser.detectLinkKind(query)
+  val detectedBadge = detectedKind?.let { stringResource(it.badgeRes) }
+  val searchModeLabels = SearchMode.entries.associateWith { stringResource(it.labelRes) }
 
   Surface(
     modifier = Modifier.fillMaxWidth(),
@@ -665,9 +676,9 @@ private fun SearchInputCard(
         placeholder = {
           Text(
             text = when (searchMode) {
-              SearchMode.SONGS -> "Canción o enlace Spotify"
-              SearchMode.ALBUMS -> "Nombre del álbum o enlace"
-              SearchMode.PLAYLISTS -> "Nombre de playlist o enlace"
+              SearchMode.SONGS -> stringResource(R.string.search_placeholder_songs)
+              SearchMode.ALBUMS -> stringResource(R.string.search_placeholder_albums)
+              SearchMode.PLAYLISTS -> stringResource(R.string.search_placeholder_playlists)
             },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -683,7 +694,7 @@ private fun SearchInputCard(
         trailingIcon = {
           if (query.isNotEmpty()) {
             IconButton(onClick = onClear) {
-              Icon(Icons.Rounded.Close, contentDescription = "Limpiar")
+              Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_clear))
             }
           }
         },
@@ -704,7 +715,7 @@ private fun SearchInputCard(
         ExpressiveConnectedToggleRow(
           options = SearchMode.entries,
           selected = searchMode,
-          labelFor = { it.label },
+          labelFor = { searchModeLabels[it] ?: it.label },
           onSelect = onSelectSearchMode,
         )
       }
@@ -731,7 +742,7 @@ private fun SearchInputCard(
               modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(6.dp))
-            Text("Pegar enlace")
+            Text(stringResource(R.string.action_paste_link))
           }
         }
 
@@ -746,7 +757,13 @@ private fun SearchInputCard(
             modifier = Modifier.size(18.dp),
           )
           Spacer(Modifier.width(6.dp))
-          Text(if (detectedBadge != null) "Analizar" else "Buscar")
+          Text(
+            if (detectedBadge != null) {
+              stringResource(R.string.action_analyze)
+            } else {
+              stringResource(R.string.action_search)
+            },
+          )
         }
       }
     }
@@ -792,7 +809,11 @@ private fun CollectionSearchCard(
         verticalArrangement = Arrangement.spacedBy(4.dp),
       ) {
         ExpressivePillBadge(
-          text = if (collection.type == "album") "ÁLBUM" else "PLAYLIST",
+          text = if (collection.type == "album") {
+            stringResource(R.string.badge_album)
+          } else {
+            stringResource(R.string.badge_playlist)
+          },
           containerColor = if (collection.type == "album") {
             MaterialTheme.colorScheme.primaryContainer
           } else {
@@ -832,12 +853,12 @@ private fun CollectionSearchCard(
         ) {
           Icon(
             imageVector = Icons.Rounded.Download,
-            contentDescription = "Descargar ${collection.title} completo",
+            contentDescription = stringResource(R.string.download_collection_full_cd, collection.title),
           )
         }
         Icon(
           imageVector = Icons.Rounded.ChevronRight,
-          contentDescription = "Ver pistas",
+          contentDescription = stringResource(R.string.view_tracks_cd),
           tint = MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.size(20.dp),
         )
@@ -889,9 +910,9 @@ private fun CollectionHeroCard(
         ) {
           ExpressivePillBadge(
             text = when (collection.type) {
-              "album" -> "ÁLBUM"
-              "artist" -> "ARTISTA"
-              else -> "PLAYLIST"
+              "album" -> stringResource(R.string.badge_album)
+              "artist" -> stringResource(R.string.badge_artist)
+              else -> stringResource(R.string.badge_playlist)
             },
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -904,7 +925,7 @@ private fun CollectionHeroCard(
             overflow = TextOverflow.Ellipsis,
           )
           Text(
-            text = collection.subtitle.ifBlank { "$totalCount canciones" },
+            text = collection.subtitle.ifBlank { stringResource(R.string.songs_count, totalCount) },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
             maxLines = 2,
@@ -933,7 +954,12 @@ private fun CollectionHeroCard(
         )
       }
 
-      if (!collection.note.isNullOrBlank()) {
+      val resolvedNote = if (collection.isTruncated) {
+        stringResource(R.string.collection_spotify_limit_note)
+      } else {
+        collection.note
+      }
+      if (!resolvedNote.isNullOrBlank()) {
         Surface(
           shape = MaterialTheme.shapes.small,
           color = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.75f),
@@ -950,7 +976,7 @@ private fun CollectionHeroCard(
               modifier = Modifier.size(16.dp),
             )
             Text(
-              text = collection.note,
+              text = resolvedNote,
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -964,9 +990,9 @@ private fun CollectionHeroCard(
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
         val actionLabel = when (collection.type) {
-          "album" -> "Descargar álbum ($totalCount)"
-          "playlist" -> "Descargar playlist ($totalCount)"
-          else -> "Descargar todo ($totalCount)"
+          "album" -> stringResource(R.string.download_album_count, totalCount)
+          "playlist" -> stringResource(R.string.download_playlist_count, totalCount)
+          else -> stringResource(R.string.download_all_count, totalCount)
         }
         ExpressiveFormatSplitButton(
           primaryLabel = actionLabel,
@@ -978,7 +1004,11 @@ private fun CollectionHeroCard(
         FilledTonalIconButton(onClick = onToggleSelectAll) {
           Icon(
             imageVector = Icons.Rounded.SelectAll,
-            contentDescription = if (selectedCount == totalCount) "Deseleccionar" else "Seleccionar todas",
+            contentDescription = if (selectedCount == totalCount) {
+              stringResource(R.string.deselect_all_cd)
+            } else {
+              stringResource(R.string.select_all_cd)
+            },
           )
         }
       }
@@ -1024,7 +1054,7 @@ private fun SingleTrackSpotlightCard(
           overflow = TextOverflow.Ellipsis,
         )
         Text(
-          text = track.artistsDisplay,
+          text = track.localizedArtists(stringResource(R.string.unknown_artist)),
           style = MaterialTheme.typography.titleMedium,
           color = MaterialTheme.colorScheme.primary,
           maxLines = 1,
@@ -1062,9 +1092,9 @@ private fun SingleTrackSpotlightCard(
       } else {
         ExpressiveFormatSplitButton(
           primaryLabel = if (task?.status == DownloadStatus.COMPLETED) {
-            "Descargar otra vez (${selectedFormat.label})"
+            stringResource(R.string.download_again_format, selectedFormat.label)
           } else {
-            "Descargar en ${selectedFormat.label}"
+            stringResource(R.string.download_in_format, selectedFormat.label)
           },
           selectedFormat = selectedFormat,
           onPrimaryDownload = { onDownload(null) },
@@ -1163,7 +1193,7 @@ private fun TrackResultCard(
           }
         }
         Text(
-          text = track.artistsDisplay,
+          text = track.localizedArtists(stringResource(R.string.unknown_artist)),
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
           maxLines = 1,
@@ -1215,7 +1245,7 @@ private fun TrackResultCard(
           ) {
             Icon(
               imageVector = Icons.Rounded.CheckCircle,
-              contentDescription = "Descargada (toca para descargar otra vez)",
+              contentDescription = stringResource(R.string.downloaded_redownload_cd),
             )
           }
         }
@@ -1226,7 +1256,7 @@ private fun TrackResultCard(
           ) {
             Icon(
               imageVector = Icons.Rounded.Download,
-              contentDescription = "Descargar ${track.name}",
+              contentDescription = stringResource(R.string.download_track_cd, track.name),
             )
           }
         }

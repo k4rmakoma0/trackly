@@ -3,17 +3,21 @@ package com.trackly.app.service
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
+import com.trackly.app.R
 import com.trackly.app.data.DownloadHistoryRepository
 import com.trackly.app.data.MediaExportManager
 import com.trackly.app.data.SettingsRepository
 import com.trackly.app.engine.SpotDlEngine
+import com.trackly.app.model.AppLanguage
 import com.trackly.app.model.AudioBitrate
 import com.trackly.app.model.AudioFormat
 import com.trackly.app.model.CollectionInfo
 import com.trackly.app.model.DownloadStatus
 import com.trackly.app.model.DownloadTask
 import com.trackly.app.model.TrackItem
+import com.trackly.app.util.AppLocaleHelper
 import com.trackly.app.util.SpotifyLinkParser
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -58,6 +62,12 @@ class DownloadQueueManager(
       }
     }
   }
+
+  private fun str(language: AppLanguage, @StringRes id: Int, vararg args: Any): String =
+    AppLocaleHelper.localizedContext(context, language).getString(id, *args)
+
+  private fun strCurrent(@StringRes id: Int, vararg args: Any): String =
+    str(AppLocaleHelper.readBootLanguage(context), id, *args)
 
   fun enqueue(
     tracks: List<TrackItem>,
@@ -105,7 +115,7 @@ class DownloadQueueManager(
             numberInCollection = collection != null && settings.numberCollectionTracks,
             status = DownloadStatus.QUEUED,
             progress = 0,
-            stageMessage = "En cola…",
+            stageMessage = str(settings.language, R.string.stage_queued),
           )
         }
 
@@ -129,7 +139,7 @@ class DownloadQueueManager(
         if (task.collectionId == collectionId && task.status.isActive) {
           task.copy(
             status = DownloadStatus.CANCELLED,
-            stageMessage = "Cancelada",
+            stageMessage = strCurrent(R.string.stage_cancelled),
             updatedAtMillis = System.currentTimeMillis(),
           )
         } else {
@@ -145,6 +155,7 @@ class DownloadQueueManager(
 
   fun retryCollection(collectionId: String) {
     scope.launch {
+      val lang = settingsRepository.getCurrentSettings().language
       var changed = false
       _tasks.update { list ->
         list.map { task ->
@@ -156,7 +167,7 @@ class DownloadQueueManager(
             task.copy(
               status = DownloadStatus.QUEUED,
               progress = 0,
-              stageMessage = "En cola para reintentar…",
+              stageMessage = str(lang, R.string.stage_retry_queued),
               errorMessage = null,
               updatedAtMillis = System.currentTimeMillis(),
             )
@@ -174,12 +185,13 @@ class DownloadQueueManager(
 
   fun retryTask(taskId: String) {
     scope.launch {
+      val lang = settingsRepository.getCurrentSettings().language
       cancelFlags.remove(taskId)
       updateTask(taskId) { task ->
         task.copy(
           status = DownloadStatus.QUEUED,
           progress = 0,
-          stageMessage = "En cola para reintentar…",
+          stageMessage = str(lang, R.string.stage_retry_queued),
           errorMessage = null,
           updatedAtMillis = System.currentTimeMillis(),
         )
@@ -191,6 +203,7 @@ class DownloadQueueManager(
 
   fun retryAllFailed() {
     scope.launch {
+      val lang = settingsRepository.getCurrentSettings().language
       var changed = false
       _tasks.update { list ->
         list.map { task ->
@@ -200,7 +213,7 @@ class DownloadQueueManager(
             task.copy(
               status = DownloadStatus.QUEUED,
               progress = 0,
-              stageMessage = "En cola para reintentar…",
+              stageMessage = str(lang, R.string.stage_retry_queued),
               errorMessage = null,
               updatedAtMillis = System.currentTimeMillis(),
             )
@@ -223,7 +236,7 @@ class DownloadQueueManager(
       if (task.status.isActive) {
         task.copy(
           status = DownloadStatus.CANCELLED,
-          stageMessage = "Cancelada",
+          stageMessage = strCurrent(R.string.stage_cancelled),
           updatedAtMillis = System.currentTimeMillis(),
         )
       } else {
@@ -242,12 +255,13 @@ class DownloadQueueManager(
       cancelFlags.computeIfAbsent(id) { AtomicBoolean(false) }.set(true)
       runningJobs.remove(id)?.cancel()
     }
+    val cancelledLabel = strCurrent(R.string.stage_cancelled)
     _tasks.update { list ->
       list.map { task ->
         if (task.status.isActive) {
           task.copy(
             status = DownloadStatus.CANCELLED,
-            stageMessage = "Cancelada",
+            stageMessage = cancelledLabel,
             updatedAtMillis = System.currentTimeMillis(),
           )
         } else {
@@ -321,7 +335,7 @@ class DownloadQueueManager(
         it.copy(
           status = DownloadStatus.SEARCHING,
           progress = 2,
-          stageMessage = "Iniciando motor spotDL…",
+          stageMessage = str(settings.language, R.string.stage_starting_engine),
           errorMessage = null,
           updatedAtMillis = System.currentTimeMillis(),
         )
@@ -376,7 +390,7 @@ class DownloadQueueManager(
         it.copy(
           status = DownloadStatus.EXPORTING,
           progress = 96,
-          stageMessage = "Guardando en $destLabel…",
+          stageMessage = str(settings.language, R.string.stage_saving_to, destLabel),
           updatedAtMillis = System.currentTimeMillis(),
         )
       }
@@ -395,7 +409,11 @@ class DownloadQueueManager(
         it.copy(
           status = DownloadStatus.COMPLETED,
           progress = 100,
-          stageMessage = if (exported.exportedLrc) "Guardada + letra .lrc" else "Guardada",
+          stageMessage = if (exported.exportedLrc) {
+            str(settings.language, R.string.stage_saved_with_lrc)
+          } else {
+            str(settings.language, R.string.stage_saved)
+          },
           outputUri = exported.uriString,
           outputDisplayPath = exported.displayPath,
           fileName = exported.fileName,
@@ -409,7 +427,7 @@ class DownloadQueueManager(
       updateTask(taskId) {
         it.copy(
           status = DownloadStatus.CANCELLED,
-          stageMessage = "Cancelada",
+          stageMessage = strCurrent(R.string.stage_cancelled),
           updatedAtMillis = System.currentTimeMillis(),
         )
       }
@@ -419,7 +437,7 @@ class DownloadQueueManager(
         updateTask(taskId) {
           it.copy(
             status = DownloadStatus.CANCELLED,
-            stageMessage = "Cancelada",
+            stageMessage = strCurrent(R.string.stage_cancelled),
             updatedAtMillis = System.currentTimeMillis(),
           )
         }
@@ -429,7 +447,7 @@ class DownloadQueueManager(
         updateTask(taskId) {
           it.copy(
             status = DownloadStatus.FAILED,
-            stageMessage = "Error en descarga",
+            stageMessage = strCurrent(R.string.stage_failed),
             errorMessage = friendly,
             updatedAtMillis = System.currentTimeMillis(),
           )
@@ -455,7 +473,7 @@ class DownloadQueueManager(
   }
 
   private fun cleanErrorMessage(raw: String): String {
-    if (raw.isBlank()) return "No se pudo descargar esta canción. Reintenta más tarde."
+    if (raw.isBlank()) return strCurrent(R.string.error_download_generic)
     // Strip verbose Python traceback prefixes while keeping the final meaningful message
     val lastLine = raw.lineSequence()
       .map { it.trim() }

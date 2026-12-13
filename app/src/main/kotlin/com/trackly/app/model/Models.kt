@@ -72,6 +72,19 @@ enum class AppThemeMode(val label: String) {
 }
 
 @Serializable
+enum class AppLanguage(val tag: String) {
+  SYSTEM(""),
+  SPANISH("es"),
+  ENGLISH("en"),
+  ;
+
+  companion object {
+    fun fromName(name: String): AppLanguage =
+      entries.firstOrNull { it.name == name } ?: SYSTEM
+  }
+}
+
+@Serializable
 enum class SearchMode(val apiValue: String, val label: String) {
   SONGS("songs", "Canciones"),
   ALBUMS("albums", "Álbumes"),
@@ -96,6 +109,7 @@ data class SpotDlSettings(
   val spotifyClientSecret: String = "",
   val dynamicColor: Boolean = true,
   val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+  val language: AppLanguage = AppLanguage.SYSTEM,
 ) {
   val outputDisplayLabel: String
     get() = customFolderLabel?.takeIf { it.isNotBlank() && !customFolderUri.isNullOrBlank() }

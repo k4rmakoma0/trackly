@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -57,7 +58,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.trackly.app.R
 import com.trackly.app.model.AudioFormat
+import com.trackly.app.ui.descriptionRes
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -164,7 +167,7 @@ fun ExpressiveFormatSplitButton(
           )
           Icon(
             imageVector = Icons.Rounded.KeyboardArrowDown,
-            contentDescription = "Elegir formato rápido",
+            contentDescription = stringResource(R.string.choose_quick_format_cd),
             modifier = Modifier
               .size(SplitButtonDefaults.TrailingIconSize)
               .graphicsLayer { rotationZ = rotation },
@@ -184,12 +187,12 @@ fun ExpressiveFormatSplitButton(
           text = {
             Column {
               Text(
-                text = "Descargar en ${format.label}",
+                text = stringResource(R.string.download_in_format, format.label),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
               )
               Text(
-                text = format.description,
+                text = stringResource(format.descriptionRes),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )

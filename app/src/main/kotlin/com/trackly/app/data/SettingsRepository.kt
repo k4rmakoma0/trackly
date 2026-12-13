@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.trackly.app.model.AppLanguage
 import com.trackly.app.model.AppThemeMode
 import com.trackly.app.model.AudioBitrate
 import com.trackly.app.model.AudioFormat
@@ -40,6 +41,7 @@ class SettingsRepository(private val context: Context) {
     val SPOTIFY_CLIENT_SECRET = stringPreferencesKey("spotify_client_secret")
     val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
     val THEME_MODE = stringPreferencesKey("theme_mode")
+    val APP_LANGUAGE = stringPreferencesKey("app_language")
     val RECENT_QUERIES = stringPreferencesKey("recent_queries")
   }
 
@@ -63,6 +65,7 @@ class SettingsRepository(private val context: Context) {
       spotifyClientSecret = prefs[Keys.SPOTIFY_CLIENT_SECRET] ?: "",
       dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: true,
       themeMode = AppThemeMode.fromName(prefs[Keys.THEME_MODE] ?: AppThemeMode.SYSTEM.name),
+      language = AppLanguage.fromName(prefs[Keys.APP_LANGUAGE] ?: AppLanguage.SYSTEM.name),
     )
   }
 
@@ -148,6 +151,10 @@ class SettingsRepository(private val context: Context) {
 
   suspend fun updateThemeMode(mode: AppThemeMode) {
     context.tracklyDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+  }
+
+  suspend fun updateLanguage(language: AppLanguage) {
+    context.tracklyDataStore.edit { it[Keys.APP_LANGUAGE] = language.name }
   }
 
   suspend fun addRecentQuery(query: String) {
